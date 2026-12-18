@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="Current" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <Import Project="$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props"
+          Condition="Exists('$(MSBuildExtensionsPath)\$(MSBuildToolsVersion)\Microsoft.Common.props')" />
+  <PropertyGroup>
+    <Configuration Condition="'$(Configuration)' == ''">Debug</Configuration>
+    <Platform Condition="'$(Platform)' == ''">x64</Platform>
+    <ProjectGuid>{A132C424-CF58-4E3D-AC14-1A2062661938}</ProjectGuid>
+    <ProjectTypeGuids>{60DC8134-EBA5-43B8-BCC9-BB4BC16C2548};{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}</ProjectTypeGuids>
+    <RootNamespace>AnonymizerPDF</RootNamespace>
+    <AssemblyName>AnonymizerPDF</AssemblyName>
+    <OutputType>WinExe</OutputType>
+    <StartupObject>Desktop</StartupObject>
+    <ApplicationIcon>App.ico</ApplicationIcon>
+    <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
+    <PlatformTarget>x64</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+    <CodePage>65001</CodePage>
+    <Deterministic>true</Deterministic>
+    <WarningLevel>4</WarningLevel>
+    <OutputPath>bin\$(Platform)\$(Configuration)\</OutputPath>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
+    <DefineConstants>DEBUG;TRACE</DefineConstants>
+    <Optimize>false</Optimize>
+    <DebugSymbols>true</DebugSymbols>
+    <DebugType>full</DebugType>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <DefineConstants>TRACE</DefineConstants>
+    <Optimize>true</Optimize>
+    <DebugType>pdbonly</DebugType>
+  </PropertyGroup>
+  <!-- Build Tools without the targeting pack can use this PC's .NET 4.x runtime.
+       Visual Studio always uses the normal .NET Framework 4.8 developer pack. -->
+  <PropertyGroup Condition="'$(BuildingInsideVisualStudio)' != 'true' And '$(TargetFrameworkRootPath)' == '' And !Exists('$(MSBuildProgramFiles32)\Reference Assemblies\Microsoft\Framework\.NETFramework\v4.8\mscorlib.dll')">
+    <FrameworkPathOverride>$(SystemRoot)\Microsoft.NET\Framework64\v4.0.30319</FrameworkPathOverride>
+    <AssemblySearchPaths>{TargetFrameworkDirectory};$(FrameworkPathOverride)\WPF</AssemblySearchPaths>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System" />
+    <Reference Include="System.Core" />
+    <Reference Include="System.Web.Extensions" />
+    <Reference Include="System.Xaml" />
+    <Reference Include="System.Xml" />
+    <Reference Include="WindowsBase" />
+    <Reference Include="PresentationCore" />
+    <Reference Include="PresentationFramework" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="Desktop.cs" />
+    <Compile Include="LocalEngine.cs" />
+    <!-- The application loads raw XAML via XamlReader. Keep resource names identical to build.ps1. -->
+    <EmbeddedResource Include="Main.xaml">
+      <LogicalName>Main.xaml</LogicalName>
+      <SubType>Designer</SubType>
+    </EmbeddedResource>
+    <EmbeddedResource Include="core.py">
+      <LogicalName>core.py</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="worker.py">
+      <LogicalName>worker.py</LogicalName>
+    </EmbeddedResource>
+    <None Include="App.ico" />
+    <None Include="README.md" />
+    <None Include="build.ps1" />
+    <None Include="Setup.cs" />
+    <None Include="bundle.py" />
+    <None Include="runtime.py" />
+    <None Include="setup.ps1" />
+  </ItemGroup>
+  <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
+</Project>
