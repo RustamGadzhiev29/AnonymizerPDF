@@ -1,0 +1,21 @@
+param([switch]$Test)
+$ErrorActionPreference = 'Stop'
+Push-Location -LiteralPath $PSScriptRoot
+try {
+$net = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
+$flags = @('/nologo','/win32icon:App.ico','/optimize+','/platform:x64','/codepage:65001','/r:System.Core.dll','/r:System.Web.Extensions.dll','/r:System.Xaml.dll')
+foreach ($dll in 'PresentationFramework','PresentationCore','WindowsBase') {
+    $flags += "/r:$net\WPF\$dll.dll"
+}
+$flags += @('/resource:core.py,core.py','/resource:worker.py,worker.py','/resource:Main.xaml,Main.xaml')
+if ($Test) {
+    $flags += @('/target:exe','/define:TEST','/out:..\work\desktop\UiTest.exe','..\work\desktop\UiTest.cs')
+} else {
+    $flags += @('/target:winexe','/out:..\outputs\AnonymizerPDF.exe')
+}
+& "$net\csc.exe" $flags Desktop.cs LocalEngine.cs
+if ($LASTEXITCODE -ne 0) {throw "Compiler returned $LASTEXITCODE"}
+
+
+} finally { Pop-Location }
+
