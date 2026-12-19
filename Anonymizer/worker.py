@@ -126,27 +126,33 @@ def analyze(page, types, angle):
                 notes.append("Проверьте поворот")
     check()
     pix, matrix = render(page, DPI, angle)
-    regions = set()
+    regions = {}  # pixel rectangle -> obtained by OCR
     missed = 0
     if not scanned:
         found, missed = find_regions(words, detector, types)
-        regions.update(tuple(fitz.Rect(r) * matrix) for r in found)
+        for area in found:
+            regions[tuple(fitz.Rect(area) * matrix)] = False
     if scanned or images:
         ocr, to_px = ocr_words(pix, tess)
         if not ocr:
             notes.append("OCR не распознал текст")
-        extra, lost = find_regions(ocr, detector, types)
+        extra, lost = find_regions(ocr, detector, types, ocr=True)
+        joined_numbers = {tuple(w[:4]) for w in ocr if re.fullmatch(r"№\d{6}", w[4])}
         missed += lost
         parts = [image * matrix for image in images]
         for area in extra:
             box = fitz.Rect(area) * to_px
             if scanned or any(box.intersects(part) for part in parts):
-                regions.add(tuple(box))
+                if area in joined_numbers and "PASSPORT" in types:
+                    box.x0 = number_left(pix, box)
+                regions[tuple(box)] = True
     if missed:
         notes.append("Есть фрагменты без координат")
     boxes = []
-    for x,y,r,b in sorted(regions, key=lambda item:(item[1],item[0])):
-        clip = fitz.Rect(x-3,y-3,r+3,b+3).irect & pix.irect
+    for rect, from_ocr in sorted(regions.items(), key=lambda item:(item[0][1],item[0][0])):
+        x,y,r,b = rect
+        dx,dy = mask_padding(b-y, from_ocr)
+        clip = fitz.Rect(x-dx,y-dy,r+dx,b+dy).irect & pix.irect
         if not clip.is_empty:
             boxes.append([clip.x0/pix.width, clip.y0/pix.height, clip.x1/pix.width, clip.y1/pix.height])
     if not boxes:

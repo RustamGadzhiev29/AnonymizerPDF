@@ -21,6 +21,29 @@ SURNAME_INITIALS_PATTERNS = (
     re.compile(rf"(?<![\w-]){SURNAME}\s+{INITIALS}(?![\w-])"),
     re.compile(rf"(?<![\w-]){INITIALS}\s+{SURNAME}(?![\w-])"),
 )
+COMPACT_NAME = re.compile(
+    r"(?<![\w-])[А-ЯЁA-Z]\s*\.\s*[А-ЯЁA-Z]\s*\.[А-ЯЁ][а-яё]+(?:-[А-ЯЁ][а-яё]+)*(?![\w-])"
+)
+# Recover a dropped dot or comma in OCR only beside a confirmed name.
+OCR_INITIALS = r"[А-ЯЁA-Z](?:\s*[.,]\s*)?[А-ЯЁA-Z]\s*[.,]"
+OCR_SURNAME = r"(?P<name>[А-ЯЁA-Z][а-яёa-z]+(?:-[А-ЯЁA-Z][а-яёa-z]+)*)"
+OCR_NAME_PATTERNS = (
+    re.compile(rf"(?<![\w-]){OCR_SURNAME}\s+{OCR_INITIALS}(?!\w)"),
+    re.compile(rf"(?<![\w-]){OCR_INITIALS}\s+{OCR_SURNAME}(?![\w-])"),
+)
+PASSPORT_LINE = re.compile(
+    r"\bпаспорт(?:а|ом|е|у)?\b(?:\s+РФ)?\s*[:,-]?\s*(?:серия\s*[:.-]?\s*)?"
+    r"(?P<series>\d{2}\s?\d{2})\s*(?:[,;]\s*)?(?:№|N[oо]?\.?|номер)\s*[:.]?\s*"
+    r"(?P<number>\d{6})(?!\w)", re.IGNORECASE
+)
+# A two-letter surname can look like an abbreviation. Require a field label
+# and two words tagged as a person, including a patronymic, on this line.
+SHORT_SURNAME = re.compile(
+    r"\b(?i:фио|фамилия|истец|ответчик|заявитель|пациент|врач|эксперт|судья|"
+    r"секретарь|свидетель|заказчик|исполнитель|представитель|получатель|сотрудник)"
+    r"\s*:\s*(?P<short>[А-ЯЁ][А-ЯЁа-яё])\s+(?P<given>[А-ЯЁ][А-ЯЁа-яё]+)\s+"
+    r"(?P<patronymic>[А-ЯЁ][А-ЯЁа-яё]+(?i:ич|овна|евна|ична|инична))\b"
+)
 
 
 def word_blocks(words):
@@ -60,19 +83,55 @@ def surname_initials_matches(text, people):
             if not any(match["start"] < end and start < match["end"] for match in selected):
                 selected.append({"start": start, "end": end})
     # OCR and native text may join a surname to dotted initials.
-    compact = re.compile(r"(?<![\w-])[А-ЯЁA-Z]\s*\.\s*[А-ЯЁA-Z]\s*\.[А-ЯЁ][а-яё]{2,}(?:-[А-ЯЁ][а-яё]+)*(?![\w-])")
-    for hit in compact.finditer(text):
+    for hit in COMPACT_NAME.finditer(text):
         selected.append({"start": hit.start(), "end": hit.end()})
     return selected
 
 
-def find_regions(words, anonymizer, entities, surname_initials_only=False):
+def line_regions(words, passport, confirmed_names, ocr):
+    """Match raw tokens before normalization, without crossing line boundaries."""
+    lines = defaultdict(list)
+    for word in words:
+        lines[tuple(word[5:7])].append(word)
+    for line in lines.values():
+        text = " ".join(w[4] for w in line)
+        positions = []
+        offset = 0
+        for word in line:
+            end = offset + len(word[4])
+            positions.append((offset, end, tuple(word[:4])))
+            offset = end + 1
+
+        def rects(span):
+            start, end = span
+            return {r for left, right, r in positions if left < end and start < right}
+
+        if passport:
+            for match in PASSPORT_LINE.finditer(text):
+                yield from rects(match.span("series"))
+                yield from rects(match.span("number"))
+        if confirmed_names:
+            for match in SHORT_SURNAME.finditer(text):
+                if match["short"].upper() in {"РФ", "ИП", "АО", "СП", "ОТ", "ЗА", "НА", "ПО"}:
+                    continue
+                if all(rects(match.span(key)) & confirmed_names for key in ("given", "patronymic")):
+                    yield from rects(match.span("short"))
+            if not ocr:
+                continue
+            for pattern in OCR_NAME_PATTERNS:
+                for match in pattern.finditer(text):
+                    if rects(match.span("name")) & confirmed_names:
+                        yield from rects(match.span())
+
+
+def find_regions(words, anonymizer, entities, surname_initials_only=False, *, ocr=False):
     blocks = word_blocks(words)
     if not blocks:
         return set(), 0
     texts = [" ".join(word for word, _ in block) for block in blocks]
     result = anonymizer.anonymize(texts, entities=entities)
     regions = set()
+    confirmed_names = set()
     unmapped = 0
     for block, normalized, matches in zip(
         blocks, result.normalized_texts, result.entities, strict=True,
@@ -95,8 +154,39 @@ def find_regions(words, anonymizer, entities, surname_initials_only=False):
             if indices:
                 first = min(start for start, _ in indices)
                 last = max(end for _, end in indices)
-                regions.update(rect for _, rect in block[first:last])
+                matched = {rect for _, rect in block[first:last]}
+                regions.update(matched)
+                if "PERSON" in entities and match.get("entity_type") == "PERSON":
+                    confirmed_names.update(matched)
+    passport = "PASSPORT" in entities and not surname_initials_only
+    if passport or confirmed_names:
+        regions.update(line_regions(words, passport, confirmed_names, ocr))
     return regions, unmapped
+
+
+def mask_padding(height, ocr):
+    """Bound each margin separately so neighbouring words stay readable."""
+    horizontal = min(6, max(3, round(height * .09))) if ocr else 3
+    vertical = min(14, max(4, round(height * (.21 if ocr else .12))))
+    return horizontal, vertical
+
+
+def number_left(pix, box):
+    """Keep № visible only when a wide blank gap separates it from the digits."""
+    import numpy as np
+
+    bounds = box.irect & pix.irect
+    if bounds.width < 40 or bounds.height < 8:
+        return box.x0
+    rgb = np.frombuffer(pix.samples_mv, dtype=np.uint8).reshape(pix.height, pix.width, pix.n)
+    strip = rgb[max(0, bounds.y0-14):bounds.y1+14, bounds.x0:bounds.x1]
+    blank = strip.min(axis=(0, 2)) > 180
+    edges = np.flatnonzero(np.diff(np.pad(blank, 1))).reshape(-1, 2)
+    for left, right in edges:
+        if (.12*bounds.width <= left < right <= .30*bounds.width
+                and right-left >= .05*bounds.width):
+            return bounds.x0 + int(right) - 2
+    return box.x0
 
 
 def render(page, dpi, rotation):

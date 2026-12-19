@@ -99,15 +99,16 @@ def write(folder, name, rows):
 
 
 def main(folder):
+    base = folder.parent
     versions = json.loads((folder/"versions.json").read_text("utf-8"))
-    if digest(BASE/"cases.json") != versions["cases"]:
+    if digest(base/"cases.json") != versions["cases"]:
         raise ValueError("Dataset changed")
-    cases = json.loads((BASE/"cases.json").read_text("utf-8"))
+    cases = json.loads((base/"cases.json").read_text("utf-8"))
     pages, fields, files = [], [], []
     for case in cases:
         name = case["id"]
         data = json.loads((folder/(name+".json")).read_text("utf-8"))
-        src = BASE/"input"/(name+".pdf")
+        src = base/"input"/(name+".pdf")
         if not data["unchanged"] or digest(src)!=case["sha"] or name != data["id"]:
             raise ValueError(("Input changed",name))
         save = data["save"] or {}

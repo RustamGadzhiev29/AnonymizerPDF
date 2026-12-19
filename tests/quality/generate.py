@@ -50,7 +50,7 @@ NAMES = [
 ]
 
 
-def original(template, n, negative):
+def original(template, n, negative, names=NAMES):
     _, title, first, second, third, line1, line2 = template
     buf = io.BytesIO()
     c = Canvas(buf, pagesize=(W,H), invariant=1)
@@ -81,7 +81,7 @@ def original(template, n, negative):
         row(180, "Участники извещены в установленный срок.")
         row(205, "Регистрационный номер заявки: 004725.")
     else:
-        name, dative = NAMES[(n+n//12) % len(NAMES)]
+        name, dative = names[(n+n//12) % len(names)]
         if n % 4 == 3:
             s, rest = name.split(" ", 1)
             row(155, f"{first}: {s}", "full_split", [s])
@@ -102,7 +102,7 @@ def original(template, n, negative):
     row(313, line2)
     row(337, "Дополнительной проверки материалов не требуется.")
     for i, label in enumerate((second,third)):
-        s, a, b = NAMES[(n+n//12+3+4*i)%len(NAMES)][0].split()
+        s, a, b = names[(n+n//12+3+4*i)%len(names)][0].split()
         a, b = a[0]+".", b[0]+"."
         style = (n//2+2*i)%4
         value = [f"{s} {a}{b}", f"{s} {a} {b}", f"{a}{b} {s}", f"{a}{b}{s}"][style]

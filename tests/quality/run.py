@@ -84,10 +84,21 @@ def main(retry=None):
         finally:
             p.stdin.close()
             p.wait(timeout=60)
+    return dest
 
 
 if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser()
-    parser.add_argument("--retry", help="Existing run name. Export failed saves separately without size cap.")
-    main(parser.parse_args().retry)
+    parser.add_argument("--additional", action="store_true", help="Select the separate four-document set.")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--retry", help="Existing run name. Export failed saves separately without size cap.")
+    group.add_argument("--complete", action="store_true", help="Run, retry and score this exact folder.")
+    args = parser.parse_args()
+    if args.additional:
+        BASE = BASE/"additional"
+    folder = main(args.retry)
+    if args.complete:
+        import score
+        main(folder.name)
+        score.main(folder)
