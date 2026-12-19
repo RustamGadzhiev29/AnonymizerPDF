@@ -42,7 +42,7 @@ class LocalEngine : IDisposable {
                 using(var stream=Resource(name)) stream.CopyTo(code);
                 code.WriteByte(10);
             }
-            string args="-I -B -u -X utf8 -c \"import sys;exec(compile(sys.stdin.buffer.read("+code.Length+"),'engine','exec'))\" \""+home+"\"";
+            string args="-I -B -u -X utf8 -c \"import sys;engine_source=sys.stdin.buffer.read("+code.Length+");exec(compile(engine_source,'engine','exec'))\" \""+home+"\"";
             var psi = new ProcessStartInfo(py,args) { UseShellExecute=false, RedirectStandardInput=true,
                 RedirectStandardOutput=true, RedirectStandardError=true, CreateNoWindow=true,
                 WorkingDirectory=home, StandardOutputEncoding=Utf8, StandardErrorEncoding=Utf8 };

@@ -262,9 +262,22 @@ def ocr_words(pixmap, tessdata):
         return page.get_text("words"), to_pixels
 
 
-def scan_rotation(page, tessdata, morphology):
+def clearly_upright(words, morphology):
+    """Accept only dense, varied Russian prose. Sparse scans use all four angles."""
+    tokens = [t.lower() for word in words for t in OCR_WORD.findall(word[4])]
+    if len(tokens) < 80:
+        return False
+    known = [t for t in tokens if ("а" <= t[0] <= "я" or t[0] == "ё")
+             and morphology.word_is_known(t)]
+    return (len(known) >= 60 and len(set(known)) >= 35
+            and len(known) >= .65 * len(tokens) and len(known) >= .35 * len(words))
+
+
+def scan_rotation(page, tessdata, morphology, check=None):
     candidates = []
     for angle in RIGHT_ANGLES:
+        if check is not None:
+            check()
         preview, _ = render(page, ORIENTATION_DPI, angle)
         words, _ = ocr_words(preview, tessdata)
         tokens = [token.lower() for word in words for token in OCR_WORD.findall(word[4])]

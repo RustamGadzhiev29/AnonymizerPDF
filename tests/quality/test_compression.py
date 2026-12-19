@@ -47,7 +47,7 @@ class CompressionTests(unittest.TestCase):
     def test_export(self):
         code = b"".join((ROOT/"Anonymizer"/name).read_bytes()+b"\n" for name in ("core.py","worker.py"))
         cmd = [sys.executable,"-I","-B","-u","-X","utf8","-c",
-               f"import sys;exec(compile(sys.stdin.buffer.read({len(code)}),'engine','exec'))",str(HOME)]
+               f"import sys;engine_source=sys.stdin.buffer.read({len(code)});exec(compile(engine_source,'engine','exec'))",str(HOME)]
         with tempfile.TemporaryDirectory() as tmp, subprocess.Popen(
             cmd,cwd=HOME,env=dict(os.environ,HF_HUB_OFFLINE="1",TRANSFORMERS_OFFLINE="1"),
             stdin=subprocess.PIPE,stdout=subprocess.PIPE) as p:
@@ -55,7 +55,7 @@ class CompressionTests(unittest.TestCase):
             base = Path(tmp)
             src = base/"source.pdf"
             with fitz.open() as pdf:
-                for i in range(2):
+                for i in range(5):
                     page = pdf.new_page(width=144,height=144)
                     page.insert_text((10,35),"secret",fontsize=11)
                     if i:
@@ -63,18 +63,24 @@ class CompressionTests(unittest.TestCase):
                 pdf.embfile_add("private.bin", b"unused synthetic data"*200)
                 pdf.save(src)
             original = digest(src)
-            pages = [dict(angle=0,boxes=[[0,.08,.5,.4]]) for _ in range(2)]
-            self.assertEqual(ask(p,"open",path=str(src))["count"],2)
+            # A non-multiple of the pool size exercises the final short batch.
+            pages = [dict(angle=0,boxes=[[0,.08,.5,.4],[.1*i,.7,.1*i+.06,.8]])
+                     for i in range(5)]
+            self.assertEqual(ask(p,"open",path=str(src))["count"],5)
             target = base/"result.pdf"
             save = ask(p,"save",path=str(target),pages=pages,cap=False)
             self.assertEqual(save["dpi"],300)
             with fitz.open(target) as result:
                 self.assertEqual(result.embfile_count(),0)
-                self.assertEqual(len(result),2)
+                self.assertEqual(len(result),5)
                 self.assertEqual(result[0].get_images()[0][5],"DeviceGray")
                 for page in result:
                     self.assertEqual(page.get_text().strip(),"")
-                    self.assertLess(max(page.get_pixmap().pixel(20,30)),25)
+                    preview = page.get_pixmap()
+                    self.assertLess(max(preview.pixel(20,30)),25)
+                    for j in range(5):
+                        self.assertEqual(max(preview.pixel(round((.1*j+.03)*144),108))<25,
+                                         page.number == j)
                 r,g,b = result[1].get_pixmap().pixel(103,103)
                 self.assertGreater(b-max(r,g),150)
             self.assertEqual(ask(p,"save",path=str(target),pages=pages,cap=True)["kind"],"error")

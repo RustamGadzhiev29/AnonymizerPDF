@@ -47,7 +47,7 @@ def main(retry=None):
     else:
         (dest/"versions.json").write_text(json.dumps(meta,indent=2), encoding="utf-8")
     cmd = [sys.executable,"-I","-B","-u","-X","utf8","-c",
-           f"import sys;exec(compile(sys.stdin.buffer.read({len(code)}),'engine','exec'))",str(HOME)]
+           f"import sys;engine_source=sys.stdin.buffer.read({len(code)});exec(compile(engine_source,'engine','exec'))",str(HOME)]
     env = dict(os.environ, HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1")
     with subprocess.Popen(cmd, cwd=HOME, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as p:
         try:
