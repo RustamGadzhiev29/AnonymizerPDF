@@ -82,6 +82,15 @@ class RecognitionTest(unittest.TestCase):
         self.assertEqual(hits("Врач: ВУ ДЕНИС ЛЕБЕДЕВ", name="ДЕНИС ЛЕБЕДЕВ"),
                          ["ДЕНИС","ЛЕБЕДЕВ"])
 
+    def test_ocr_digit_in_a_pair_of_initials(self):
+        for value in ("Мартынов 3. Д.", "Н. 3. Жуков"):
+            name = "Жуков" if "Жуков" in value else "Мартынов"
+            self.assertEqual(hits(value, name=name), value.split())
+            self.assertEqual(hits(value, name=name, ocr=False), [name])
+            self.assertEqual(hits(value), [])
+        for value in ("Жуков 3. 4.", "Жуков 3.", "Жуков 3 Д.", "Жуков 3.\nД."):
+            self.assertEqual(hits(value, name="Жуков"), ["Жуков"])
+
     def test_padding_is_bounded(self):
         self.assertGreater(core.mask_padding(60, True)[1], core.mask_padding(60, False)[1])
         self.assertEqual(core.mask_padding(400, True), (6,14))

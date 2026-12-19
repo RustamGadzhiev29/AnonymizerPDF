@@ -12,7 +12,11 @@ DEFAULT_TYPES = (
 DPI = 300
 ORIENTATION_DPI = 160
 MIN_OUTPUT_DPI = 150
-COMPRESSION_SETTINGS = ((300, 84), (300, 75), (240, 82), (200, 80), (150, 76), (120, 74), (96, 72), (72, 70))
+COMPRESSION_SETTINGS = (
+    (300, 84), (300, 75), (240, 82), (200, 80),
+    (150, 76), (150, 60), (150, 50), (150, 45), (150, 40),
+    (150, 39), (150, 38), (150, 37), (150, 36), (150, 35),
+)
 RIGHT_ANGLES = (0, 90, 180, 270)
 OCR_WORD = re.compile(r"[а-яё]{3,}|[a-z]{3,}", re.IGNORECASE)
 SURNAME = r"(?P<surname>[А-ЯЁ][А-ЯЁа-яё]+(?:-[А-ЯЁ][А-ЯЁа-яё]+)*)"
@@ -25,7 +29,12 @@ COMPACT_NAME = re.compile(
     r"(?<![\w-])[А-ЯЁA-Z]\s*\.\s*[А-ЯЁA-Z]\s*\.[А-ЯЁ][а-яё]+(?:-[А-ЯЁ][а-яё]+)*(?![\w-])"
 )
 # Recover a dropped dot or comma in OCR only beside a confirmed name.
-OCR_INITIALS = r"[А-ЯЁA-Z](?:\s*[.,]\s*)?[А-ЯЁA-Z]\s*[.,]"
+# OCR can mistake Cyrillic З for 3. Accept a digit only in a punctuated
+# pair with a real initial, on the same line as a confirmed surname.
+OCR_INITIALS = (
+    r"(?:[А-ЯЁA-Z](?:\s*[.,]\s*)?[А-ЯЁA-Z]\s*[.,]"
+    r"|(?:3\s*\.\s*[А-ЯЁ]|[А-ЯЁ]\s*\.\s*3)\s*\.)"
+)
 OCR_SURNAME = r"(?P<name>[А-ЯЁA-Z][а-яёa-z]+(?:-[А-ЯЁA-Z][а-яёa-z]+)*)"
 OCR_NAME_PATTERNS = (
     re.compile(rf"(?<![\w-]){OCR_SURNAME}\s+{OCR_INITIALS}(?!\w)"),
@@ -187,6 +196,40 @@ def number_left(pix, box):
                 and right-left >= .05*bounds.width):
             return bounds.x0 + int(right) - 2
     return box.x0
+
+
+def compact_colors(pix):
+    """Use one channel only when all visible RGB components are identical."""
+    import numpy as np
+    import pymupdf
+
+    if pix.n != 3 or pix.alpha:
+        return pix
+    rgb = np.frombuffer(pix.samples_mv, dtype=np.uint8).reshape(-1, 3)
+    # Check every pixel, including small stamps and handwritten marks.
+    for first in range(0, len(rgb), 262144):
+        r, g, b = rgb[first:first+262144].T
+        if not np.array_equal(r,g) or not np.array_equal(g,b):
+            return pix
+    return pymupdf.Pixmap(pymupdf.csGRAY, pix)
+
+
+def sharpen_gray(pix):
+    """Mild edge contrast for strongly compressed gray text, after redaction."""
+    import numpy as np
+    import pymupdf
+
+    src = np.frombuffer(pix.samples_mv, np.uint8).reshape(pix.height, pix.width)
+    dst = src.copy()
+    # Keep the outer border unchanged. Work in strips to limit temporary arrays.
+    for start in range(1, pix.height - 1, 128):
+        end = min(start + 128, pix.height - 1)
+        rows = src[start-1:end+1].astype(np.int16)
+        center = rows[1:-1, 1:-1]
+        mean = (rows[:-2, 1:-1] + rows[2:, 1:-1] +
+                rows[1:-1, :-2] + rows[1:-1, 2:]) // 4
+        dst[start:end, 1:-1] = np.clip(center + (center - mean) // 2, 0, 255)
+    return pymupdf.Pixmap(pymupdf.csGRAY, pix.width, pix.height, dst.tobytes(), False)
 
 
 def render(page, dpi, rotation):

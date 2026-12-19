@@ -90,13 +90,17 @@ def main(retry=None):
 if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser()
-    parser.add_argument("--additional", action="store_true", help="Select the separate four-document set.")
+    corpus = parser.add_mutually_exclusive_group()
+    corpus.add_argument("--additional", action="store_true", help="Select the separate four-document set.")
+    corpus.add_argument("--validation", action="store_true", help="Select the multi-page export checks.")
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--retry", help="Existing run name. Export failed saves separately without size cap.")
     group.add_argument("--complete", action="store_true", help="Run, retry and score this exact folder.")
     args = parser.parse_args()
     if args.additional:
         BASE = BASE/"additional"
+    if args.validation:
+        BASE = BASE/"validation"
     folder = main(args.retry)
     if args.complete:
         import score

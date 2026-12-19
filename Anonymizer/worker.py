@@ -183,7 +183,7 @@ def preview(task):
     return dict(image=base64.b64encode(bitmap.tobytes("png")).decode("ascii"))
 
 
-def masked_page(out, page, data, dpi, quality):
+def masked_page(page, data):
     angle = data["angle"]
     if angle not in RIGHT_ANGLES:
         raise Error("Ошибка поворота страницы.")
@@ -193,13 +193,42 @@ def masked_page(out, page, data, dpi, quality):
             raise Error("Маска за пределами страницы. Проверьте выделение.")
         pix.set_rect(fitz.IRect(math.floor(left*pix.width), math.floor(top*pix.height),
                                 math.ceil(right*pix.width), math.ceil(bottom*pix.height)), (0,0,0))
-    if dpi < DPI:
-        pix = fitz.Pixmap(pix, max(1,round(pix.width*dpi/DPI)), max(1,round(pix.height*dpi/DPI)))
+    return compact_colors(pix)
+
+
+def write_image(out, page, angle, image, gray):
     w,h = page.rect.width, page.rect.height
     if angle % 180:
         w,h = h,w
     dest = out.new_page(width=w, height=h)
-    dest.insert_image(dest.rect, stream=pix.tobytes("jpg", jpg_quality=quality), keep_proportion=False)
+    xref = dest.insert_image(dest.rect, stream=image, keep_proportion=False)
+    if gray:
+        # Our own one-channel JPEG needs no embedded ICC profile.
+        out.xref_set_key(xref, "ColorSpace", "/DeviceGray")
+
+
+def encoded_pages(pages, dpi, quality, cache):
+    # Only redacted pixels enter the cache. Bound extra RAM for large documents.
+    available = 48 * 1024 * 1024 - sum(p.stride*p.height for p in cache.values())
+    for i, page in enumerate(doc):
+        progress(f"Сохранение · {dpi} dpi · JPEG {quality} · {i+1} из {len(doc)}", i, len(doc))
+        pix = cache.get(i)
+        if pix is None:
+            pix = masked_page(page, pages[i])
+        if dpi < DPI and (i not in cache or pix.xres != dpi):
+            pix = fitz.Pixmap(pix, max(1,round(pix.width*dpi/DPI)), max(1,round(pix.height*dpi/DPI)))
+        pix.set_dpi(dpi, dpi)
+        if dpi in (DPI, MIN_OUTPUT_DPI):
+            if i in cache:
+                available += cache[i].stride*cache[i].height
+                del cache[i]
+            if pix.stride*pix.height <= available:
+                cache[i] = pix
+                available -= pix.stride*pix.height
+        if dpi == MIN_OUTPUT_DPI and quality <= 45 and pix.n == 1:
+            pix = sharpen_gray(pix)
+            pix.set_dpi(dpi,dpi)
+        yield page, pages[i]["angle"], pix.tobytes("jpg", jpg_quality=quality), pix.n == 1
 
 
 def save(task):
@@ -209,15 +238,15 @@ def save(task):
     pages = task["pages"]
     if len(pages) != len(doc) or not any(p["boxes"] for p in pages):
         raise Error("Для сохранения нужна хотя бы одна маска.")
-    options = [(d,q) for d,q in COMPRESSION_SETTINGS if d>=MIN_OUTPUT_DPI] if task["cap"] else [(300,84)]
+    options = COMPRESSION_SETTINGS if task["cap"] else COMPRESSION_SETTINGS[:1]
+    cache = {}
     with tempfile.NamedTemporaryFile(dir=target.parent, prefix="anon_",suffix=".tmp",delete=False) as tmp:
         staged = Path(tmp.name)
     try:
         for dpi,quality in options:
             with fitz.open() as out:
-                for i,page in enumerate(doc):
-                    progress(f"Сохранение · {dpi} dpi · {i+1} из {len(doc)}", i, len(doc))
-                    masked_page(out,page,pages[i],dpi,quality)
+                for page, angle, image, gray in encoded_pages(pages, dpi, quality, cache):
+                    write_image(out, page, angle, image, gray)
                 check()
                 out.save(staged,garbage=3,deflate=True)
             size = staged.stat().st_size
@@ -231,7 +260,7 @@ def save(task):
         unchanged()
         check()
         staged.rename(target)  # Windows fails atomically if another file appeared.
-        return dict(size=size,dpi=dpi)
+        return dict(size=size,dpi=dpi,quality=quality)
     finally:
         staged.unlink(missing_ok=True)
 
