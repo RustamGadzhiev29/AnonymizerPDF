@@ -1,5 +1,5 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
- Title="Анонимайзер PDF" Width="1140" Height="788" MinHeight="600" MinWidth="905" Background="#EEF2F6"
+ Title="Анонимайзер PDF" Width="1280" Height="840" MinHeight="610" MinWidth="935" Background="#EEF2F6"
  WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" FontSize="14" Foreground="#1B3044"
  UseLayoutRounding="True" AllowDrop="True">
  <Window.Resources>
@@ -26,7 +26,7 @@
    <Setter Property="FontSize" Value="13"/><Setter Property="MinWidth" Value="32"/>
   </Style>
   <Style TargetType="CheckBox">
-   <Setter Property="Margin" Value="0,4"/><Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="Margin" Value="0,6"/><Setter Property="Cursor" Value="Hand"/>
    <Setter Property="VerticalContentAlignment" Value="Center"/>
    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
     <StackPanel Orientation="Horizontal" Background="Transparent">
@@ -43,33 +43,153 @@
   <Style TargetType="Separator"><Setter Property="Background" Value="#DFE6EC"/><Setter Property="Margin" Value="0,10"/></Style>
   <Style x:Key="Help" TargetType="TextBlock"><Setter Property="FontSize" Value="13"/><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Foreground" Value="#566F82"/><Setter Property="LineHeight" Value="19"/></Style>
  </Window.Resources>
- <Grid Name="Layout" Background="#EEF2F6">
-  <Grid.RowDefinitions><RowDefinition Height="70"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-  <Border Background="#152C3F" Padding="23,0">
+ <Grid Name="Layout" Background="#F2F5F9">
+  <Grid.RowDefinitions><RowDefinition Height="66"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+  <Border Background="#11283A" Padding="22,0">
    <DockPanel LastChildFill="False">
-    <Border Background="#11AA96" CornerRadius="10" Width="38" Height="38" VerticalAlignment="Center">
+    <Border Background="#13B29D" CornerRadius="10" Width="36" Height="36" VerticalAlignment="Center">
      <Path Fill="White" Stretch="Uniform" Margin="9,7" Data="F0 M0,3 L12,0 24,3 24,13 Q23,24 12,29 Q1,24 0,13Z M5,10H19V13H5Z M5,16H15V19H5Z"/>
     </Border>
-    <TextBlock Text="Анонимайзер PDF" Foreground="White" FontWeight="SemiBold" FontSize="21" Margin="13,0,0,0" VerticalAlignment="Center"/>
-    <TextBlock Text="0.1" Margin="12,3,0,0" Foreground="#A6C2D5" VerticalAlignment="Center"/>
-    <Button Name="Open" DockPanel.Dock="Right" VerticalAlignment="Center" ToolTip="Открыть PDF (Ctrl+O)" Background="#26445C" BorderBrush="#4B677B" Foreground="White">
-     <StackPanel Orientation="Horizontal"><Path Stroke="#CCF9F2" StrokeThickness="1.4" StrokeLineJoin="Round" VerticalAlignment="Center" Margin="0,0,9,0" Data="M1,14V1H7L10,4H17V7 M1,14L4,7H20L17,14Z"/><TextBlock Text="Открыть PDF"/></StackPanel>
+    <TextBlock Text="Анонимайзер PDF" Foreground="White" FontWeight="SemiBold" FontSize="20" Margin="12,0,0,0" VerticalAlignment="Center"/>
+    <Border Width="1" Height="22" Background="#43586A" Margin="22,0"/>
+    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+     <Ellipse Width="7" Height="7" Fill="#54E2B4" Margin="0,1,8,0"/>
+     <TextBlock Text="Локальный режим" Foreground="#C7E6E6" FontSize="13"/>
+    </StackPanel>
+    <Button Name="Save" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="10,0,0,0" Visibility="Collapsed" Background="#61E0C3" BorderBrush="#61E0C3" Foreground="#0A3837" ToolTip="Сохранить копию (Ctrl+S)">
+     <StackPanel Orientation="Horizontal">
+      <Path Stroke="#0A3837" StrokeThickness="1.6" StrokeLineJoin="Round" VerticalAlignment="Center" Margin="0,0,9,0" Data="M8 0V11 M3 6L8 11 13 6 M1 11V15 H15V11"/>
+      <TextBlock Text="Сохранить копию"/>
+     </StackPanel>
     </Button>
-    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="0,0,23,0"><Ellipse Width="8" Height="8" Fill="#57DEB6" Margin="0,1,9,0"/><TextBlock Text="Локальный режим" Foreground="#C8EDE8" FontSize="13"/></StackPanel>
+    <Button Name="Open" DockPanel.Dock="Right" VerticalAlignment="Center" ToolTip="Открыть PDF (Ctrl+O)" Background="#223F54" BorderBrush="#50687A" Foreground="White">
+     <StackPanel Orientation="Horizontal"><Path Stroke="#DAEFEE" StrokeThickness="1.4" StrokeLineJoin="Round" VerticalAlignment="Center" Margin="0,0,9,0" Data="M1,14V1H7L10,4H17V7 M1,14L4,7H20L17,14Z"/><TextBlock Text="Открыть PDF"/></StackPanel>
+    </Button>
    </DockPanel>
   </Border>
   <Grid Grid.Row="1">
-   <Grid.ColumnDefinitions><ColumnDefinition Width="294"/><ColumnDefinition/></Grid.ColumnDefinitions>
-   <Border Background="White" BorderBrush="#D6DFE6" BorderThickness="0,0,1,0">
-    <DockPanel Margin="22,17,18,17">
-     <StackPanel DockPanel.Dock="Bottom">
-      <Button Name="Scan" Style="{StaticResource Action}" Content="Найти данные" Margin="0,12,0,9"/>
-      <Button Name="Save" Content="Сохранить копию…" Padding="12,10" ToolTip="Сохранить PDF (Ctrl+S)"/>
+   <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="294"/></Grid.ColumnDefinitions>
+   <Grid Name="Empty" Margin="32">
+    <Rectangle Stroke="#AAC8CA" RadiusX="18" RadiusY="18" StrokeDashArray="5 5" StrokeThickness="1.5" Fill="#FBFDFE"/>
+    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+     <Canvas Width="260" Height="182" Margin="0,0,0,19">
+      <Ellipse Width="217" Height="158" Canvas.Left="20" Canvas.Top="12" Fill="#E3F4F1"/>
+      <Ellipse Width="166" Height="12" Canvas.Left="51" Canvas.Top="163" Fill="#D5E9EA"/>
+      <Rectangle Canvas.Left="97" Canvas.Top="25" Width="110" Height="130" RadiusX="9" RadiusY="9" Fill="#87D7CB" RenderTransformOrigin="0.5,0.5">
+       <Rectangle.RenderTransform><RotateTransform Angle="14"/></Rectangle.RenderTransform>
+      </Rectangle>
+      <Rectangle Canvas.Left="58" Canvas.Top="25" Width="108" Height="131" RadiusX="9" RadiusY="9" Fill="#C1E3EB" RenderTransformOrigin="0.5,0.5">
+       <Rectangle.RenderTransform><RotateTransform Angle="-13"/></Rectangle.RenderTransform>
+      </Rectangle>
+      <Path Fill="White" Stroke="#96B6C1" StrokeThickness="1.5" Data="M81 15 Q81 6 90 6 H158 L190 38 V150 Q190 159 181 159 H90 Q81 159 81 150Z"/>
+      <Path Fill="#E4F1F4" Stroke="#96B6C1" StrokeThickness="1.5" Data="M158 6 V32 Q158 38 164 38 H190"/>
+      <Path Stroke="#BDCDD8" StrokeThickness="5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M99 48H130 M99 65H169 M99 83H169 M99 101H161 M99 119H168 M99 137H151"/>
+      <Path Stroke="#173448" StrokeThickness="9" Data="M123 65H168 M97 101H135 M97 119H149"/>
+      <Border Canvas.Left="56" Canvas.Top="19" Background="#23726F" CornerRadius="5" Padding="10,4">
+       <TextBlock Text="PDF" FontWeight="Bold" Foreground="White" FontSize="14"/>
+      </Border>
+      <Path Fill="#008774" Stroke="White" StrokeThickness="4" StrokeLineJoin="Round" Data="M192 97L226 108V131Q226 159 192 175Q158 159 158 131V108Z"/>
+      <Path Stroke="White" StrokeThickness="5" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M178 133L188 143 207 122"/>
+      <Path Stroke="#33AC9C" StrokeThickness="2.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M233 48H245 M239 42V54 M20 109H29 M24.5 104.5V113.5"/>
+     </Canvas>
+     <TextBlock Text="Перетащите PDF сюда" FontWeight="SemiBold" FontSize="28" HorizontalAlignment="Center"/>
+     <TextBlock Text="Подойдут текстовые документы и сканы" FontSize="15" Foreground="#5D7284" Margin="0,8,0,24" HorizontalAlignment="Center"/>
+     <Button Name="Choose" Style="{StaticResource Action}" HorizontalAlignment="Center" Padding="24,12" ToolTip="Ctrl+O">
+      <StackPanel Orientation="Horizontal">
+       <Path Stroke="White" StrokeThickness="1.7" VerticalAlignment="Center" Margin="0,0,10,0" Data="M7 0V14 M0 7H14"/>
+       <TextBlock Text="Выбрать PDF" FontSize="15"/>
+      </StackPanel>
+     </Button>
+     <TextBlock Text="Оригинал останется без изменений" Style="{StaticResource Help}" HorizontalAlignment="Center" Margin="0,18,0,0"/>
+    </StackPanel>
+   </Grid>
+   <Grid Name="Editor" Visibility="Collapsed">
+    <Grid.ColumnDefinitions><ColumnDefinition Width="140"/><ColumnDefinition/></Grid.ColumnDefinitions>
+    <Border Background="#F9FBFC" BorderBrush="#D5DFE6" BorderThickness="0,0,1,0">
+     <DockPanel>
+      <Border DockPanel.Dock="Top" Height="50" BorderBrush="#DCE4EA" BorderThickness="0,0,0,1">
+       <TextBlock Name="PagesTitle" FontWeight="SemiBold" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+      </Border>
+      <StackPanel DockPanel.Dock="Bottom" Margin="10,7,10,14">
+       <TextBlock Name="ProgressText" HorizontalAlignment="Center" FontSize="12" Foreground="#486175" Margin="0,4,0,7"/>
+       <ProgressBar Name="ReviewProgress" Height="5" Background="#DFE7ED" BorderThickness="0" Foreground="#008674"/>
+      </StackPanel>
+      <ScrollViewer Name="PageScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" CanContentScroll="False">
+       <StackPanel Name="PageStack"/>
+      </ScrollViewer>
+     </DockPanel>
+    </Border>
+    <Grid Grid.Column="1">
+     <Grid.RowDefinitions><RowDefinition Height="50"/><RowDefinition Height="48"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+     <Border Background="White" Padding="17,0" BorderBrush="#DFE7ED" BorderThickness="0,0,0,1">
+      <DockPanel VerticalAlignment="Center">
+       <Border Background="#E0F4F0" CornerRadius="4" Padding="7,3" Margin="0,0,10,0"><TextBlock Text="PDF" Foreground="#006C5F" FontWeight="Bold" FontSize="11"/></Border>
+       <TextBlock Name="FileSize" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0" Foreground="#526C80" FontSize="13"/>
+       <TextBlock Name="FileName" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="15" FontWeight="SemiBold"/>
+      </DockPanel>
+     </Border>
+     <Border Grid.Row="1" Background="White" BorderBrush="#D8E1E8" BorderThickness="0,0,0,1">
+      <DockPanel Name="Tools" LastChildFill="False" Margin="10,8">
+       <Button Name="Reveal" Style="{StaticResource Tool}" Content="Оригинал" ToolTip="Показать страницу без масок"/>
+       <Button Name="Undo" Style="{StaticResource Tool}" ToolTip="Отменить последнюю правку (Ctrl+Z)" AutomationProperties.Name="Отменить">
+        <Path Stroke="#24465A" StrokeThickness="1.7" StrokeLineJoin="Round" Data="M7 1L1 6 7 11 M2 6H12Q18 6 18 12V15"/>
+       </Button>
+       <Button Name="Rotate" Style="{StaticResource Tool}" ToolTip="Повернуть на 90° по часовой стрелке" AutomationProperties.Name="Повернуть">
+        <Path Stroke="#24465A" StrokeThickness="1.7" StrokeLineJoin="Round" Data="M15 6A7 7 0 1 0 15 12 M15 1V6H10"/>
+       </Button>
+       <Button Name="Remove" Style="{StaticResource Tool}" ToolTip="Удалить выбранную маску (Delete)" AutomationProperties.Name="Удалить маску">
+        <Path Stroke="#AB3542" StrokeThickness="1.5" StrokeLineJoin="Round" Data="M1 4H17 M6 4V1H12V4 M3 4L4 17H14L15 4 M7 7V14 M11 7V14"/>
+       </Button>
+       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+        <Button Name="Minus" Style="{StaticResource Tool}" Content="−" ToolTip="Уменьшить"/>
+        <Button Name="Fit" Style="{StaticResource Tool}" Content="100 %" MinWidth="64" ToolTip="Вписать страницу в окно"/>
+        <Button Name="Plus" Style="{StaticResource Tool}" Content="+" ToolTip="Увеличить"/>
+       </StackPanel>
+      </DockPanel>
+     </Border>
+     <Border Grid.Row="2" Background="#E2E8EF">
+      <ScrollViewer Name="Viewport" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" CanContentScroll="False">
+       <Border Margin="12" Background="White" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <Border.Effect><DropShadowEffect BlurRadius="9" ShadowDepth="2" Opacity=".16" Color="#163345"/></Border.Effect>
+        <Grid Name="Paper" Width="1" Height="1" ClipToBounds="True">
+         <Image Name="Preview" Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality"/>
+         <Canvas Name="Overlay" Background="Transparent" Cursor="Cross" Focusable="True" FocusVisualStyle="{x:Null}"/>
+        </Grid>
+       </Border>
+      </ScrollViewer>
+     </Border>
+     <StackPanel Grid.Row="3" Background="White">
+      <DockPanel Margin="12,9,12,0">
+       <StackPanel Name="Nav" Orientation="Horizontal" DockPanel.Dock="Left">
+        <Button Name="Prev" Content="‹" Style="{StaticResource Tool}" FontSize="17" Padding="6,1" ToolTip="Предыдущая страница"/>
+        <TextBox Name="PageNo" Padding="3" Width="40" VerticalContentAlignment="Center" TextAlignment="Center" BorderBrush="#D0DBE5" Margin="4,0" ToolTip="Введите номер и нажмите Enter"/>
+        <TextBlock Name="Total" VerticalAlignment="Center" Margin="2,0,6,0"/>
+        <Button Name="Next" Content="›" Style="{StaticResource Tool}" FontSize="17" Padding="6,1" ToolTip="Следующая страница"/>
+       </StackPanel>
+       <Button Name="Reviewed" Style="{StaticResource Tool}" DockPanel.Dock="Right" Foreground="#006B5D" Content="Проверено"/>
+       <TextBlock Name="Count" FontSize="12" Foreground="#547080" VerticalAlignment="Center" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+      </DockPanel>
+      <TextBlock Name="Hint" Style="{StaticResource Help}" Margin="15,7,12,10"/>
      </StackPanel>
-     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-      <StackPanel Name="Settings">
-       <TextBlock FontWeight="SemiBold" FontSize="18" Text="Что скрыть" Margin="0,0,0,6"/>
-       <StackPanel Name="Types">
+    </Grid>
+   </Grid>
+   <Border Grid.Column="1" Background="White" BorderThickness="1,0,0,0" BorderBrush="#D8E1E8">
+    <DockPanel>
+     <Border DockPanel.Dock="Bottom" BorderThickness="0,1,0,0" BorderBrush="#E2E9F0" Padding="18,15">
+      <Button Name="Scan" Content="Найти данные" Style="{StaticResource Action}"/>
+     </Border>
+     <Grid DockPanel.Dock="Top" Name="Tabs" Visibility="Collapsed" Height="40" Background="#EFF3F6" Margin="15,14,15,4">
+      <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+      <Button Name="SettingsTab" Padding="4,6" Content="Настройки"/>
+      <Button Grid.Column="1" Padding="4,6" Name="ReviewTab" Content="Маски"/>
+     </Grid>
+     <Button DockPanel.Dock="Top" Name="WarningNext" Margin="16,9,16,0" Visibility="Collapsed" Background="#FFF3DA" BorderBrush="#F3D6A3" Foreground="#8C500F" ToolTip="Перейти к следующей странице с предупреждением"/>
+     <Grid>
+      <ScrollViewer Name="SettingsView" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+       <StackPanel Name="Settings" Margin="20,19,10,15">
+        <TextBlock Name="SettingsTitle" FontSize="21" FontWeight="SemiBold" Text="Настройки" Margin="0,0,0,20"/>
+        <TextBlock FontSize="16" Text="Что скрыть" FontWeight="SemiBold" Margin="0,0,0,7"/>
+        <StackPanel Name="Types">
         <CheckBox IsChecked="True" Tag="PERSON" Content="ФИО и фамилии с инициалами" ToolTip="Включает также распознанные отдельные имена и фамилии"/>
         <CheckBox IsChecked="True" Tag="PASSPORT" Content="Серия и номер паспорта" ToolTip="Дата выдачи, код и орган выдачи не входят"/>
         <CheckBox Tag="LOCATION" Content="Адреса и места"/>
@@ -79,89 +199,65 @@
         <CheckBox Tag="SNILS" Content="СНИЛС"/>
         <CheckBox Tag="BANK_ACCOUNT,CREDIT_CARD" Content="Счета и банковские карты"/>
        </StackPanel>
-       <Separator/>
-       <TextBlock Text="Обработка" FontSize="17" FontWeight="SemiBold" Margin="0,0,0,5"/>
-       <CheckBox Name="Auto" IsChecked="True" Content="Автоповорот сканов"/>
-       <CheckBox Name="Cap" IsChecked="True" Content="Не больше оригинала"/>
-       <TextBlock Style="{StaticResource Help}" Margin="0,5,4,9" Name="CapHelp"/>
-       <Border Background="#EFF7F6" CornerRadius="8" Padding="11,7" Margin="0,0,5,0">
-        <StackPanel>
-         <TextBlock FontSize="13" FontWeight="SemiBold" Foreground="#12665E" Text="RuBERT  +  PII Guard  +  OCR"/>
-         <TextBlock Style="{StaticResource Help}" Margin="0,4,0,0" Text="Распознавание сканов на ПК"/>
-        </StackPanel>
-       </Border>
-      </StackPanel>
-     </ScrollViewer>
+        <Separator Margin="0,15,9,14"/>
+        <TextBlock Text="Обработка" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,6"/>
+        <CheckBox Name="Auto" IsChecked="True" Content="Автоповорот сканов"/>
+        <CheckBox Name="Cap" IsChecked="True" Content="Не больше оригинала"/>
+        <TextBlock Style="{StaticResource Help}" Margin="28,3,9,10" Name="CapHelp"/>
+        <Border Background="#F0F7F6" CornerRadius="9" Padding="12" Margin="0,10,9,0">
+         <StackPanel>
+          <TextBlock Foreground="#136659" FontWeight="SemiBold" FontSize="13" Text="Обработка на этом ПК"/>
+          <TextBlock Style="{StaticResource Help}" Margin="0,4,0,0" Text="RuBERT  ·  PII Guard  ·  OCR"/>
+         </StackPanel>
+        </Border>
+       </StackPanel>
+      </ScrollViewer>
+      <DockPanel Name="ReviewView" Visibility="Collapsed" Margin="16,15,12,8">
+       <TextBlock DockPanel.Dock="Top" Name="FoundTitle" FontSize="17" FontWeight="SemiBold" Margin="2,0,0,4"/>
+       <TextBlock DockPanel.Dock="Top" Style="{StaticResource Help}" Text="Выберите группу, чтобы перейти к ней в документе." Margin="2,0,6,13"/>
+       <TextBlock DockPanel.Dock="Top" Name="NoResults" Style="{StaticResource Help}" Text="Пока нет масок. Запустите поиск или выделите область на странице." Margin="2,16,5,8"/>
+       <ListBox Name="Matches" BorderThickness="0" Background="White" ScrollViewer.HorizontalScrollBarVisibility="Disabled" VirtualizingStackPanel.VirtualizationMode="Recycling" HorizontalContentAlignment="Stretch">
+        <ListBox.ItemContainerStyle>
+         <Style TargetType="ListBoxItem">
+          <Setter Property="Cursor" Value="Hand"/>
+          <Setter Property="Template">
+           <Setter.Value><ControlTemplate TargetType="ListBoxItem">
+            <Border Name="Row" Padding="9,9" Margin="0,0,4,5" Background="#F6F8FA" BorderBrush="#E8EDF1" BorderThickness="1" CornerRadius="7">
+             <ContentPresenter/>
+            </Border>
+            <ControlTemplate.Triggers>
+             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Row" Property="Background" Value="#EDF5F5"/></Trigger>
+             <Trigger Property="IsSelected" Value="True"><Setter TargetName="Row" Property="Background" Value="#E3F7F1"/><Setter TargetName="Row" Property="BorderBrush" Value="#0D9582"/></Trigger>
+            </ControlTemplate.Triggers>
+           </ControlTemplate></Setter.Value>
+          </Setter>
+         </Style>
+        </ListBox.ItemContainerStyle>
+        <ListBox.ItemTemplate>
+         <DataTemplate>
+          <DockPanel>
+           <Border DockPanel.Dock="Left" Width="32" Height="32" CornerRadius="6" Background="White" Margin="0,0,10,0">
+            <TextBlock Text="{Binding Number}" FontSize="13" FontWeight="SemiBold" Foreground="{Binding Accent}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+           </Border>
+           <Path DockPanel.Dock="Right" Stroke="#708698" StrokeThickness="1.5" Data="M1 1L6 6 1 11" VerticalAlignment="Center" Margin="5,0"/>
+           <StackPanel>
+            <TextBlock Text="{Binding Title}" Foreground="{Binding Accent}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+            <TextBlock Text="{Binding Detail}" FontSize="12" Margin="0,3,0,0" Foreground="#536C80"/>
+           </StackPanel>
+          </DockPanel>
+         </DataTemplate>
+        </ListBox.ItemTemplate>
+       </ListBox>
+      </DockPanel>
+     </Grid>
     </DockPanel>
    </Border>
-   <Grid Grid.Column="1">
-    <Grid Name="Empty" Margin="32,30">
-     <Rectangle Stroke="#B6C9D6" RadiusX="16" RadiusY="16" StrokeDashArray="5 4" StrokeThickness="1.4" Fill="#F8FAFC"/>
-     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-      <Canvas Width="132" Height="131" Margin="0,0,0,20">
-       <Ellipse Width="131" Height="131" Fill="#DFF2EF"/>
-       <Rectangle Canvas.Left="34" Canvas.Top="18" Width="70" Height="94" Fill="#AEDED7" RadiusX="6" RadiusY="6" RenderTransformOrigin="0.5,0.5"><Rectangle.RenderTransform><RotateTransform Angle="13"/></Rectangle.RenderTransform></Rectangle>
-       <Path Data="M31 10 H79 L103 34 V101 Q103 108 96 108 H34 Q27 108 27 101 V17 Q27 10 31 10Z" Fill="White" Stroke="#84B8B5" StrokeThickness="1.6"/>
-       <Path Data="M79 10 V34 H103" Fill="#E3F3F1" Stroke="#84B8B5" StrokeThickness="1.6"/>
-       <Path Data="M40 33H66 M40 45H89 M40 58H55 M82 58H89 M40 71H89 M74 84H89" Stroke="#ABBDC7" StrokeThickness="4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
-       <Path Data="M58 58H77 M38 84H69" Stroke="#17374E" StrokeThickness="8"/>
-       <Ellipse Canvas.Left="77" Canvas.Top="77" Width="42" Height="42" Fill="#008478"/>
-       <Path Stroke="White" StrokeThickness="2.6" StrokeLineJoin="Round" Data="M88 98 L95 105 108 91"/>
-      </Canvas>
-      <TextBlock Text="Перетащите PDF в окно" FontSize="24" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-      <TextBlock Text="Подойдут текстовые документы и сканы" Foreground="#597184" FontSize="15" HorizontalAlignment="Center" Margin="0,8,0,22"/>
-      <Button Name="Choose" Style="{StaticResource Action}" Content="Выбрать PDF" Width="175" HorizontalAlignment="Center"/>
-      <TextBlock Text="Оригинал останется без изменений" Style="{StaticResource Help}" HorizontalAlignment="Center" Margin="0,19,0,0"/>
-     </StackPanel>
-    </Grid>
-    <Grid Name="Editor" Visibility="Collapsed">
-     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-     <Border Background="White" Padding="19,12" BorderBrush="#DBE4EA" BorderThickness="0,0,0,1">
-      <DockPanel>
-       <TextBlock Name="FileSize" DockPanel.Dock="Right" Margin="14,1,0,0" Foreground="#526C80"/>
-       <TextBlock Name="FileName" TextTrimming="CharacterEllipsis" FontSize="15" FontWeight="SemiBold"/>
-      </DockPanel>
-     </Border>
-     <DockPanel Grid.Row="1" Margin="14,10" LastChildFill="False" Name="Tools">
-      <Button Style="{StaticResource Tool}" Name="Reveal" Content="Оригинал"/>
-      <Button Style="{StaticResource Tool}" Name="Undo" Content="Отменить" ToolTip="Отменить правку маски (Ctrl+Z)"/>
-      <Button Style="{StaticResource Tool}" Name="Rotate" Content="Повернуть" ToolTip="На 90° по часовой стрелке"/>
-      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-       <Button Name="Minus" Style="{StaticResource Tool}" Content="−"/>
-       <Button Name="Fit" Style="{StaticResource Tool}" Content="Вписать"/>
-       <Button Name="Plus" Style="{StaticResource Tool}" Content="+"/>
-      </StackPanel>
-     </DockPanel>
-     <Border Grid.Row="2" Background="#DAE2EA" Padding="5">
-      <ScrollViewer Name="Viewport" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" CanContentScroll="False">
-       <Border Margin="11" Background="White" HorizontalAlignment="Center" VerticalAlignment="Center">
-        <Grid Name="Paper" Width="1" Height="1" ClipToBounds="True">
-         <Image Name="Preview" Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality"/>
-         <Canvas Name="Overlay" Background="Transparent" Cursor="Cross"/>
-        </Grid>
-       </Border>
-      </ScrollViewer>
-     </Border>
-     <StackPanel Grid.Row="3" Background="White">
-      <DockPanel Margin="16,10,16,0">
-       <StackPanel Name="Nav" DockPanel.Dock="Right" Orientation="Horizontal">
-        <Button Name="Prev" Content="‹" Style="{StaticResource Tool}" FontSize="16" Padding="7,2"/>
-        <TextBox Name="PageNo" Padding="3" Width="45" VerticalContentAlignment="Center" TextAlignment="Center" BorderBrush="#D0DBE5" Margin="5,0" ToolTip="Введите номер и нажмите Enter"/>
-        <TextBlock Name="Total" VerticalAlignment="Center" Margin="2,0,6,0"/>
-        <Button Name="Next" Content="›" Style="{StaticResource Tool}" FontSize="16" Padding="7,2"/>
-       </StackPanel>
-       <TextBlock Name="Count" FontWeight="SemiBold" Foreground="#00796E" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-      </DockPanel>
-      <TextBlock Name="Hint" Style="{StaticResource Help}" Margin="17,7,12,11"/>
-     </StackPanel>
-    </Grid>
-   </Grid>
   </Grid>
-  <Border Grid.Row="2" Background="#FAFCFD" BorderThickness="0,1,0,0" BorderBrush="#D9E2E8" Padding="22,12">
+  <Border Grid.Row="2" Background="#FAFCFD" BorderThickness="0,1,0,0" BorderBrush="#D9E2E8" Padding="20,10">
    <DockPanel>
     <Button Name="Cancel" DockPanel.Dock="Right" Content="Остановить" Style="{StaticResource Tool}" Visibility="Collapsed" Margin="12,0,0,0"/>
-    <ProgressBar Name="Progress" DockPanel.Dock="Right" Height="6" Width="142" Foreground="#00796E" Background="#DEF0EC" BorderThickness="0" Visibility="Collapsed"/>
-    <TextBlock Name="Status" Foreground="#465E72" TextWrapping="Wrap" VerticalAlignment="Center" Text="Откройте документ, чтобы начать. Файлы обрабатываются на этом компьютере."/>
+    <ProgressBar Name="Progress" DockPanel.Dock="Right" Height="6" Width="142" Foreground="#00796E" Background="#DEF0EC" BorderThickness="0" Visibility="Collapsed" Margin="8,0,0,0"/>
+    <TextBlock Name="Status" FontSize="13" Foreground="#465E72" TextWrapping="Wrap" VerticalAlignment="Center" Text="Откройте PDF или перетащите его в окно.    Ctrl+O — открыть файл"/>
    </DockPanel>
   </Border>
  </Grid>

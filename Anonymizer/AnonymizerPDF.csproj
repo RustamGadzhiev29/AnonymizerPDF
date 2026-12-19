@@ -49,6 +49,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Desktop.cs" />
+    <Compile Include="Review.cs" />
     <Compile Include="LocalEngine.cs" />
     <!-- The application loads raw XAML via XamlReader. Keep resource names identical to build.ps1. -->
     <EmbeddedResource Include="Main.xaml">

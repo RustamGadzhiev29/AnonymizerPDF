@@ -10,6 +10,7 @@ using System.Web.Script.Serialization;
 public class PageInfo {
     public int angle { get; set; }
     public List<double[]> boxes { get; set; }
+    public string[] kinds { get; set; }
     public string note { get; set; }
     public PageInfo() { boxes=new List<double[]>(); note=""; }
 }

@@ -43,7 +43,7 @@ partial class Desktop {
     BitmapImage bitmap;
     PageInfo Current {get{return pages[index];}}
     int Total {get{return pages==null?0:pages.Sum(p=>p.boxes.Count);}}
-    readonly Stack<List<double[]>> history = new Stack<List<double[]>>();
+
     Point? start;
     Box temp;
     static string Size(long n) {
@@ -70,19 +70,41 @@ partial class Desktop {
         Get<DockPanel>("Tools").IsEnabled=ready;
         Get<StackPanel>("Nav").IsEnabled=active;
         overlay.IsHitTestVisible=ready && !original;
-        Btn("Undo").IsEnabled=!original && history.Count>0;
+        Btn("Undo").IsEnabled=ready && !original && State.CanUndo;
+        Btn("Remove").IsEnabled=ready && !original && selected!=null;
+        Btn("ReviewTab").IsEnabled=active;
+        Matches.IsEnabled=active;
+        Get<StackPanel>("PageStack").IsEnabled=active;
+        Btn("Reviewed").IsEnabled=ready && !original;
+        Visible("Save",pages!=null);
+        Visible("Tabs",pages!=null);
+        Visible("SettingsTitle",pages==null);
         Btn("Reveal").Content=original?"К маскам":"Оригинал";
         Btn("Save").IsEnabled=ready && Total>0 && !original;
         Label("CapHelp").Text=Tick("Cap")?"При сжатии разрешение копии может снизиться до 150 dpi.":"Копия в 300 dpi может оказаться больше оригинала.";
         if(pages==null)return;
+        Btn("Reviewed").Content=State.Reviewed?"✓  Проверена":"Отметить";
+        Btn("Reviewed").Background=State.Reviewed?Pale:Brushes.White;
+        Btn("Reviewed").ToolTip=State.Reviewed?"Снять отметку проверки":"Отметить страницу проверенной";
+        Label("PagesTitle").Text="Страницы  "+pages.Length;
+        Label("ProgressText").Text="Проверено   "+review.Count(p=>p.Reviewed)+" из "+pages.Length;
+        Get<ProgressBar>("ReviewProgress").Value=100.0*review.Count(p=>p.Reviewed)/pages.Length;
+        int warnings=Warnings;
+        Visible("WarningNext",warnings>0);
+        Btn("WarningNext").Content="⚠   Проверить: "+warnings+"   →";
+        Btn("WarningNext").IsEnabled=active;
+        UpdateTile(index);
+        QueueThumbs();
         Btn("Prev").IsEnabled=index>0;
         Btn("Next").IsEnabled=index+1<pages.Length;
         pageNo.Text=(index+1).ToString();
         Label("Total").Text="из "+pages.Length;
-        Label("Count").Text=original?"Оригинал · маски скрыты":"Масок на странице — "+Current.boxes.Count+"    ·    Во всём PDF — "+Total;
-        Label("Hint").Text=original?"Нажмите «К маскам», чтобы продолжить редактирование.":
-            (String.IsNullOrEmpty(Current.note)?"":Current.note+".  ")+"Выделите мышью область, чтобы скрыть её. Щелчок по маске удаляет её.";
-        Label("Hint").Foreground=original || !String.IsNullOrEmpty(Current.note)?Brushes.SaddleBrown:Brushes.SlateGray;
+        Label("Count").Text=original?"Оригинал":"На странице: "+Current.boxes.Count+"   ·   Всего: "+Total;
+        Label("Hint").Text=original?"Маски скрыты. Вернитесь к маскам для редактирования.":
+            (Attention(index)?Warning(index)+".  ":"")+(selected!=null?
+            "Тяните за угол для изменения размера или за центр для перемещения. Delete — удалить.":
+            "Выделите область мышью, чтобы скрыть её. Щёлкните по маске для правки.");
+        Label("Hint").Foreground=original || Attention(index)?Amber:Ink;
     }
     void OptionChanged(object sender,RoutedEventArgs args) {
         Update();
@@ -96,9 +118,9 @@ partial class Desktop {
         Status(text);
         Visible("Progress",true);
         Get<ProgressBar>("Progress").IsIndeterminate=true;
-        Btn("Cancel").IsEnabled=true;
+        Btn("Cancel").IsEnabled=thumbWork.IsCompleted;
         Visible("Cancel",cancellable);
-        try { await job(); }
+        try { await thumbWork; Btn("Cancel").IsEnabled=true; await job(); }
         catch(Exception e) {
             Status(e.Message,true);
             #if TEST
@@ -127,10 +149,14 @@ partial class Desktop {
             var data=await engine.Ask(new{op="open",path});
             file=path;
             index=0;
-            history.Clear();
+            selected=null;
             locked=new bool[data.count];
             pages=Enumerable.Range(0,data.count).Select(x=>new PageInfo()).ToArray();
             dirty=original=analyzed=false;
+            review=pages.Select(p=>new ReviewPage()).ToArray();
+            ShowPanel(false);
+            RebuildResults();
+            CreateTiles();
             Label("FileName").Text=Path.GetFileName(path);
             Label("FileName").ToolTip=path;
             Label("FileSize").Text=Size(data.size);
@@ -147,56 +173,67 @@ partial class Desktop {
         if(dialog.ShowDialog(win)==true) await OpenFile(dialog.FileName);
     }
     async Task Refresh() {
+        selected=null;
         bitmap=null;
         Get<Image>("Preview").Source=null;
         overlay.Children.Clear();
         zoom=1;
         var data=await engine.Ask(new{op="view",index,angle=Current.angle});
-        var pic = new BitmapImage();
-        using (var stream=new MemoryStream(Convert.FromBase64String(data.image))) {
-            pic.BeginInit();
-            pic.CacheOption=BitmapCacheOption.OnLoad;
-            pic.StreamSource=stream;
-            pic.EndInit();
-            pic.Freeze();
-        }
+        var pic=Decode(data.image);
         bitmap=pic;
         Get<Image>("Preview").Source=pic;
         Scale(1);
         view.ScrollToHome();
+        ShowTile(index);
     }
-    async void Go(int i) {
-        if(busy || pages==null || i<0 || i>=pages.Length || index==i) {Update();return;}
+    async void Go(int i) {await Navigate(i);}
+    async Task Navigate(int i) {
+        if(busy || pages==null || i<0 || i>=pages.Length || (index==i && bitmap!=null)) {Update();return;}
         await Run("Открываю страницу…",async ()=>{
+            int prior=index;
             index=i;
-            history.Clear();
+            UpdateTile(prior);
             await Refresh();
+            SyncSelection();
             Status(original?"Показан оригинал страницы.":"Проверьте маски на каждой странице перед передачей документа.");
         });
     }
     async Task Scan() {
         if(busy || pages==null || Types().Length==0)return;
-        if((dirty || Total>0) && !Confirm("Новый поиск заменит текущие маски, включая ручные правки. Продолжить?"))return;
+        if((analyzed || review.Any(p=>p.Reviewed)) && !Confirm("Обновить автоматические маски? Ручные правки сохранятся, отметки проверки страниц и история отмены сбросятся."))return;
         await Run("Подготовка к поиску…",async ()=>{
             var angles=pages.Select((p,i)=>locked[i]?(int?)p.angle:Tick("Auto")?null:(int?)0).ToArray();
             var data=await engine.Ask(new{op="scan",types=Types(),angles});
-            pages=data.pages;
+            ApplyScan(data.pages);
             profile=Mode();
             original=false;
             analyzed=true;
-            dirty=Total>0;
-            history.Clear();
-            var check=pages.Select((p,i)=>String.IsNullOrEmpty(p.note)?0:i+1).Where(i=>i>0).ToArray();
+            dirty=Total>0 || review.Any(p=>p.Edited);
+            var check=Enumerable.Range(0,pages.Length).Where(Attention).Select(i=>i+1).ToArray();
             await Refresh();
+            ShowPanel(true);
             Status(check.Length>0?"Особенно внимательно проверьте страницы "+String.Join(", ",check.Take(18))+(check.Length>18?"…":"."):
                 "Поиск завершён. Проверьте все страницы и при необходимости исправьте маски.");
         },true);
+    }
+    void ApplyScan(PageInfo[] found) {
+        if(found==null || found.Length!=pages.Length)throw new InvalidDataException("Неверное число страниц.");
+        selected=null;
+        pages=found;
+        for(int i=0;i<found.Length;i++) {
+            review[i].Rescan(found[i]);
+            UpdateTile(i);
+        }
+        RebuildResults();
     }
     async void SaveDialog() {
         if(busy || pages==null || Total==0 || original)return;
         var message=analyzed?(profile==Mode()?"":"Настройки поиска изменились, маски не пересчитаны.\n\n"):
             "Автоматический поиск не запускался. Применятся только ручные маски.\n\n";
-        int warnings=pages.Count(p=>!String.IsNullOrEmpty(p.note));
+        int warnings=Warnings;
+        message+="Проверено страниц: "+review.Count(p=>p.Reviewed)+" из "+pages.Length+".\n";
+        if(review.Any(p=>p.Removed))message+="Есть удалённые вручную маски. Проверьте открытые данные.\n";
+        if(review.Any(p=>p.Uncovered))message+="Изменённые маски могут оставлять часть данных открытой.\n";
         if(warnings>0) message+="Страниц для особой проверки — "+warnings+".\n\n";
         if(!Confirm(message+"Проверены все страницы? Копия будет состоять из изображений без текстового слоя, комментариев и вложений. Удалить маски из готовой копии будет нельзя.\n\nСохранить копию?"))return;
         var dialog=new SaveFileDialog { Title="Сохраните под новым именем", Filter="Документ PDF|*.pdf",
@@ -206,7 +243,7 @@ partial class Desktop {
     }
     async Task Save(string path) {
         await Run("Готовлю отдельную копию…",async ()=>{
-            var result=await engine.Ask(new{op="save",path,pages,cap=Tick("Cap")});
+            var result=await engine.Ask(new{op="save",path,pages=pages.Select(p=>new{p.angle,p.boxes}).ToArray(),cap=Tick("Cap")});
             dirty=false;
             Status("Сохранено · "+ Size(result.size)+" · "+result.dpi+" dpi   "+path);
         },true);
@@ -218,6 +255,7 @@ partial class Desktop {
         double fit=Math.Min(Math.Max(1,view.ActualWidth-26)/bitmap.PixelWidth,Math.Max(1,view.ActualHeight-26)/bitmap.PixelHeight);
         paper.Width=Math.Max(1,Math.Floor(fit*bitmap.PixelWidth*zoom));
         paper.Height=Math.Max(1,Math.Floor(fit*bitmap.PixelHeight*zoom));
+        Btn("Fit").Content=Math.Round(zoom*100)+" %";
         Btn("Minus").IsEnabled=zoom>1;
         Btn("Plus").IsEnabled=zoom<5;
         Draw();
@@ -233,26 +271,45 @@ partial class Desktop {
         overlay.Children.Clear();
         if(pages==null || original || bitmap==null)return;
         foreach(var b in Current.boxes) {
-            var rect=new Box {Fill=Brushes.Black, Cursor=Cursors.Hand, ToolTip="Щёлкните, чтобы убрать эту маску"};
+            var rect=new Box{Fill=Brushes.Black,Cursor=Cursors.SizeAll,Tag=b,
+                ToolTip="Выбрать или переместить маску. Delete — удалить."};
             Position(rect,b);
-            rect.MouseLeftButtonDown+=(s,e)=>{
-                e.Handled=true;
-                if(busy || original)return;
-                history.Push(Current.boxes.ToList());
-                Current.boxes.Remove(b);
-                Edited();
-            };
             overlay.Children.Add(rect);
+        }
+        if(selected==null)return;
+        var entry=entries.FirstOrDefault(item=>item.Page==index && item.Areas.Contains(selected));
+        if(entry!=null)foreach(var b in entry.Areas.Where(a=>a!=selected)) {
+            var outline=new Box{Stroke=SelectedEdge,StrokeThickness=1.5,IsHitTestVisible=false};
+            Position(outline,b);
+            overlay.Children.Add(outline);
+        }
+        var focus=new Box{Stroke=Brushes.Turquoise,StrokeThickness=2,IsHitTestVisible=false};
+        Position(focus, selected);
+        overlay.Children.Add(focus);
+        for(int i=0;i<4;i++) {
+            var grip=new Box{Fill=Brushes.White,Stroke=Jade,StrokeThickness=1.6,
+                Width=9,Height=9,Tag=i,Cursor=i==0||i==3?Cursors.SizeNWSE:Cursors.SizeNESW};
+            Canvas.SetLeft(grip,selected[(i&1)*2]*paper.Width-4.5);
+            Canvas.SetTop(grip,selected[1+(i&2)]*paper.Height-4.5);
+            overlay.Children.Add(grip);
         }
     }
     void Edited() {
         dirty=true;
+        RebuildResults();
         Draw(); Update();
-        Status("Ручная правка применена. Ctrl+Z отменяет её до перехода на другую страницу.");
+        Status("Правки сохранятся при повторном поиске. Ctrl+Z отменяет последнюю правку на странице.");
     }
     void Undo() {
-        if(busy || original || history.Count==0)return;
-        Current.boxes=history.Pop();
+        if(busy || original || pages==null || !State.CanUndo)return;
+        selected=null;
+        State.Undo(Current);
+        Edited();
+    }
+    void RemoveSelected() {
+        if(busy || original || selected==null || pages==null)return;
+        State.Change(Current,selected,null);
+        selected=null;
         Edited();
     }
     Point Relative(Point p) {
@@ -260,7 +317,20 @@ partial class Desktop {
     }
     double[] Bounds(Point end) {
         Point s=start.Value, e=Relative(end);
-        return new[]{Math.Min(s.X,e.X),Math.Min(s.Y,e.Y),Math.Max(s.X,e.X),Math.Max(s.Y,e.Y)};
+        if(selected==null)return new[]{Math.Min(s.X,e.X),Math.Min(s.Y,e.Y),Math.Max(s.X,e.X),Math.Max(s.Y,e.Y)};
+        double dx=e.X-s.X,dy=e.Y-s.Y;
+        var b=(double[])selected.Clone();
+        if(handle<0) {
+            dx=Math.Max(-b[0],Math.Min(1-b[2],dx));
+            dy=Math.Max(-b[1],Math.Min(1-b[3],dy));
+            b[0]=Math.Max(0,b[0]+dx); b[2]=Math.Min(1,b[2]+dx);
+            b[1]=Math.Max(0,b[1]+dy); b[3]=Math.Min(1,b[3]+dy);
+        } else {
+            int x=(handle&1)*2,y=1+(handle&2);
+            b[x]=Math.Min(1,Math.Max(0,b[x]+dx));
+            b[y]=Math.Min(1,Math.Max(0,b[y]+dy));
+        }
+        return b;
     }
     void ResetDrag() {
         start=null;
@@ -268,27 +338,39 @@ partial class Desktop {
         temp=null;
         if(overlay.IsMouseCaptured)overlay.ReleaseMouseCapture();
     }
-    void Begin(Point point) {
+    void Begin(Point point, Box hit=null) {
         if(busy || original || bitmap==null)return;
+        handle=hit!=null && hit.Tag is int?(int)hit.Tag:-1;
+        if(handle<0) selected=hit==null?null:hit.Tag as double[];
+        Draw();
+        SyncSelection();
+        Update();
         start=Relative(point);
-        temp=new Box{Fill=Brushes.Black,Opacity=.6,Stroke=Brushes.Turquoise,StrokeThickness=1};
+        temp=new Box{Fill=Brushes.Black,Opacity=.62,Stroke=Brushes.Turquoise,StrokeThickness=2,IsHitTestVisible=false};
         overlay.Children.Add(temp);
+    }
+    void Move(Point point) {
+        if(!start.HasValue)return;
+        var b=Bounds(point);
+        if(b[2]>b[0] && b[3]>b[1])Position(temp,b);
     }
     void End(Point point) {
         if(!start.HasValue)return;
         double[] b=Bounds(point);
+        var end=Relative(point);
+        bool moved=Math.Abs(end.X-start.Value.X)*paper.Width>=2 || Math.Abs(end.Y-start.Value.Y)*paper.Height>=2;
         ResetDrag();
-        if((b[2]-b[0])*paper.Width<2 || (b[3]-b[1])*paper.Height<2)return;
-        history.Push(Current.boxes.ToList());
-        Current.boxes.Add(b);
+        if(!moved || (b[2]-b[0])*paper.Width<2 || (b[3]-b[1])*paper.Height<2)return;
+        State.Change(Current,selected,b);
+        selected=b;
         Edited();
     }
     async Task Rotate() {
         await Run("Поворот страницы…",async ()=>{
-            history.Clear();
+            selected=null;
             locked[index]=true;
-            Current.angle=(Current.angle+90)%360;
-            Current.boxes=Current.boxes.Select(b=>new[]{1-b[3],b[0],1-b[1],b[2]}).ToList();
+            State.Rotate(Current);
+            RebuildResults();
             dirty=true;
             await Refresh();
             Status("Установлен ручной поворот страницы. Для нового распознавания повторите поиск.");
@@ -303,7 +385,8 @@ partial class Desktop {
         view=Get<ScrollViewer>("Viewport");
         pageNo=Get<TextBox>("PageNo");
         engine.Progress=Progress;
-        view.SizeChanged+=(s,e)=>Scale(zoom);
+        WireReview();
+        view.SizeChanged+=(s,e)=>{if(!start.HasValue)Scale(zoom);};
         Btn("Open").Click+=(s,e)=>Choose();
         Btn("Choose").Click+=(s,e)=>Choose();
         Btn("Scan").Click+=async (s,e)=>await Scan();
@@ -313,7 +396,7 @@ partial class Desktop {
             Status("Остановка после текущей операции…");
             try {await engine.Send(new{op="cancel"});} catch {Status("Обработчик завершён.",true);}
         };
-        Btn("Reveal").Click+=(s,e)=>{ original=!original;Draw();Update(); };
+        Btn("Reveal").Click+=(s,e)=>{ original=!original;selected=null;SyncSelection();Draw();Update(); };
         Btn("Rotate").Click+=async (s,e)=>await Rotate();
         Btn("Undo").Click+=(s,e)=>Undo();
         Btn("Next").Click+=(s,e)=>Go(index+1);
@@ -321,8 +404,12 @@ partial class Desktop {
         Btn("Plus").Click+=(s,e)=>Scale(zoom*1.33);
         Btn("Minus").Click+=(s,e)=>Scale(zoom/1.33);
         Btn("Fit").Click+=(s,e)=>Scale(1);
-        overlay.MouseLeftButtonDown+=(s,e)=>{ Begin(e.GetPosition(overlay)); if(start.HasValue) overlay.CaptureMouse(); };
-        overlay.MouseMove+=(s,e)=>{if(start.HasValue)Position(temp,Bounds(e.GetPosition(overlay)));};
+        overlay.MouseLeftButtonDown+=(s,e)=>{
+            overlay.Focus();
+            Begin(e.GetPosition(overlay),e.OriginalSource as Box);
+            if(start.HasValue)overlay.CaptureMouse();
+        };
+        overlay.MouseMove+=(s,e)=>{Move(e.GetPosition(overlay));};
         overlay.MouseLeftButtonUp+=(s,e)=>End(e.GetPosition(overlay));
         overlay.LostMouseCapture+=(s,e)=>ResetDrag();
         Get<StackPanel>("Settings").AddHandler(CheckBox.CheckedEvent,new RoutedEventHandler(OptionChanged));
@@ -331,10 +418,11 @@ partial class Desktop {
         pageNo.LostKeyboardFocus+=(s,e)=>pageNo.Text=(index+1).ToString();
         win.PreviewKeyDown+=(s,e)=>{
             if(busy)return;
-            if(e.Key==Key.Escape)ResetDrag();
+            if(e.Key==Key.Escape){ResetDrag();selected=null;Draw();SyncSelection();Update();}
+            if(e.Key==Key.Delete && !pageNo.IsKeyboardFocusWithin && selected!=null){RemoveSelected();e.Handled=true;}
             if(Keyboard.Modifiers==ModifierKeys.Control) {
                 if(e.Key==Key.O)Choose();
-                if(e.Key==Key.Z)Undo();
+                if(e.Key==Key.Z && !pageNo.IsKeyboardFocusWithin){Undo();e.Handled=true;}
                 if(e.Key==Key.S)SaveDialog();
             }
             if(e.Key==Key.PageDown){Go(index+1);e.Handled=true;}

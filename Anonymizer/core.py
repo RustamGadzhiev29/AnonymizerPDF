@@ -97,8 +97,14 @@ def surname_initials_matches(text, people):
     return selected
 
 
-def line_regions(words, passport, confirmed_names, ocr):
+def line_regions(words, passport, confirmed_names, ocr, kinds=None):
     """Match raw tokens before normalization, without crossing line boundaries."""
+    def tagged(rectangles, kind):
+        if kinds is not None:
+            for rect in rectangles:
+                kinds[rect] = kind
+        return rectangles
+
     lines = defaultdict(list)
     for word in words:
         lines[tuple(word[5:7])].append(word)
@@ -117,23 +123,23 @@ def line_regions(words, passport, confirmed_names, ocr):
 
         if passport:
             for match in PASSPORT_LINE.finditer(text):
-                yield from rects(match.span("series"))
-                yield from rects(match.span("number"))
+                yield from tagged(rects(match.span("series")), "PASSPORT")
+                yield from tagged(rects(match.span("number")), "PASSPORT")
         if confirmed_names:
             for match in SHORT_SURNAME.finditer(text):
                 if match["short"].upper() in {"РФ", "ИП", "АО", "СП", "ОТ", "ЗА", "НА", "ПО"}:
                     continue
                 if all(rects(match.span(key)) & confirmed_names for key in ("given", "patronymic")):
-                    yield from rects(match.span("short"))
+                    yield from tagged(rects(match.span("short")), "PERSON")
             if not ocr:
                 continue
             for pattern in OCR_NAME_PATTERNS:
                 for match in pattern.finditer(text):
                     if rects(match.span("name")) & confirmed_names:
-                        yield from rects(match.span())
+                        yield from tagged(rects(match.span()), "PERSON")
 
 
-def find_regions(words, anonymizer, entities, surname_initials_only=False, *, ocr=False):
+def find_regions(words, anonymizer, entities, surname_initials_only=False, *, ocr=False, kinds=None):
     blocks = word_blocks(words)
     if not blocks:
         return set(), 0
@@ -165,11 +171,14 @@ def find_regions(words, anonymizer, entities, surname_initials_only=False, *, oc
                 last = max(end for _, end in indices)
                 matched = {rect for _, rect in block[first:last]}
                 regions.update(matched)
+                if kinds is not None:
+                    for rect in matched:
+                        kinds[rect] = match.get("entity_type", "PERSON")
                 if "PERSON" in entities and match.get("entity_type") == "PERSON":
                     confirmed_names.update(matched)
     passport = "PASSPORT" in entities and not surname_initials_only
     if passport or confirmed_names:
-        regions.update(line_regions(words, passport, confirmed_names, ocr))
+        regions.update(line_regions(words, passport, confirmed_names, ocr, kinds))
     return regions, unmapped
 
 

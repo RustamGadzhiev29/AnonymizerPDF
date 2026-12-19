@@ -126,17 +126,19 @@ def analyze(page, types, angle):
                 notes.append("Проверьте поворот")
     check()
     pix, matrix = render(page, DPI, angle)
-    regions = {}  # pixel rectangle -> obtained by OCR
+    regions = {}  # rectangle -> source and category, never matching text
     missed = 0
     if not scanned:
-        found, missed = find_regions(words, detector, types)
+        kinds = {}
+        found, missed = find_regions(words, detector, types, kinds=kinds)
         for area in found:
-            regions[tuple(fitz.Rect(area) * matrix)] = False
+            regions[tuple(fitz.Rect(area) * matrix)] = (False, kinds.get(area, "OTHER"))
     if scanned or images:
         ocr, to_px = ocr_words(pix, tess)
         if not ocr:
             notes.append("OCR не распознал текст")
-        extra, lost = find_regions(ocr, detector, types, ocr=True)
+        kinds = {}
+        extra, lost = find_regions(ocr, detector, types, ocr=True, kinds=kinds)
         joined_numbers = {tuple(w[:4]) for w in ocr if re.fullmatch(r"№\d{6}", w[4])}
         missed += lost
         parts = [image * matrix for image in images]
@@ -145,21 +147,23 @@ def analyze(page, types, angle):
             if scanned or any(box.intersects(part) for part in parts):
                 if area in joined_numbers and "PASSPORT" in types:
                     box.x0 = number_left(pix, box)
-                regions[tuple(box)] = True
+                regions[tuple(box)] = (True, kinds.get(area, "OTHER"))
     if missed:
         notes.append("Есть фрагменты без координат")
     boxes = []
-    for rect, from_ocr in sorted(regions.items(), key=lambda item:(item[0][1],item[0][0])):
+    categories = []
+    for rect, (from_ocr, kind) in sorted(regions.items(), key=lambda item:(item[0][1],item[0][0])):
         x,y,r,b = rect
         dx,dy = mask_padding(b-y, from_ocr)
         clip = fitz.Rect(x-dx,y-dy,r+dx,b+dy).irect & pix.irect
         if not clip.is_empty:
             boxes.append([clip.x0/pix.width, clip.y0/pix.height, clip.x1/pix.width, clip.y1/pix.height])
+            categories.append(kind)
     if not boxes:
         notes.append("Совпадений нет")
     if any((b-y)*(r-x) > .035 for x,y,r,b in boxes):
         notes.append("Крупная маска")
-    return dict(angle=angle, boxes=boxes, note=" · ".join(notes))
+    return dict(angle=angle, boxes=boxes, kinds=categories, note=" · ".join(notes))
 
 
 def scan(task):
@@ -178,7 +182,10 @@ def scan(task):
 
 def preview(task):
     page = doc[task["index"]]
-    dpi = min(180, max(10, round(2050 * 72 / max(page.rect.width, page.rect.height))))
+    side = max(page.rect.width, page.rect.height)
+    dpi = min(180, max(10, round(2050 * 72 / side)))
+    if task.get("thumbnail"):
+        dpi = min(180, max(1, round(224 * 72 / side)))
     bitmap,_ = render(page, dpi, task["angle"])
     return dict(image=base64.b64encode(bitmap.tobytes("png")).decode("ascii"))
 

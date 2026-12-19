@@ -13,7 +13,7 @@ if ($Test) {
 } else {
     $flags += @('/target:winexe','/out:..\outputs\AnonymizerPDF.exe')
 }
-& "$net\csc.exe" $flags Desktop.cs LocalEngine.cs
+& "$net\csc.exe" $flags Desktop.cs Review.cs LocalEngine.cs
 if ($LASTEXITCODE -ne 0) {throw "Compiler returned $LASTEXITCODE"}
 
 
