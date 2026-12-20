@@ -5,9 +5,11 @@ from types import SimpleNamespace
 import unittest
 
 import pymupdf as fitz
+from pymorphy3 import MorphAnalyzer
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "Anonymizer"))
 import core
+MORPH = MorphAnalyzer()
 
 
 class Detector:
@@ -30,13 +32,76 @@ def hits(text, types=("PERSON", "PASSPORT"), name=None, ocr=True):
     for line, row in enumerate(text.splitlines()):
         for col, word in enumerate(row.split()):
             words.append((col*10, line*10, col*10+8, line*10+8, word, 0, line, col))
-    areas, lost = core.find_regions(words, Detector(name), list(types), ocr=ocr)
+    areas, lost = core.find_regions(words, Detector(name), list(types), ocr=ocr, morphology=MORPH)
     if lost:
         raise ValueError("Unmapped match")
     return [word[4] for word in words if word[:4] in areas]
 
 
 class RecognitionTest(unittest.TestCase):
+    def test_clear_initials_without_ner(self):
+        for ocr in (True, False):
+            for name in ("Иванов И.И.", "А. С. Петрова", "Петров A.C.", "И.А. Петров"):
+                with self.subTest(name=name, ocr=ocr):
+                    self.assertEqual(hits("Врач "+name+" подписал", ocr=ocr), name.split())
+                    self.assertEqual(hits(name, ["PASSPORT"], ocr=ocr), [])
+        self.assertEqual(hits("Врач А.А. Приём"), [])
+        self.assertEqual(hits("Статья А.Б. Врач"), [])
+        self.assertEqual(hits("Иванов\nИ.И."), [])
+
+    def test_damaged_signature(self):
+        self.assertEqual(hits("АВ. Иванов"), ["АВ.", "Иванов"])
+        self.assertEqual(hits("АВ. Иванов", ocr=False), [])
+        self.assertEqual(hits("ГК. Иванов"), [])
+        for value in ("ccА,В. Иванов", "cc :В. Иванов"):
+            self.assertEqual(hits(value, name="Иванов"), value.split())
+            self.assertEqual(hits(value), [])
+            self.assertEqual(hits(value, name="Иванов", ocr=False), ["Иванов"])
+
+    def test_eponym_only_in_place_context(self):
+        for prefix in ("ул. им.", "улица", "ГКБ им.", "больница имени",
+                       "ФГБУ «НМИЦ им.", "центр научной и медицинской помощи имени"):
+            name = "А.С. Пушкина"
+            text = prefix + " " + name + ", врач Иванов И.И."
+            for ocr in (True,False):
+                with self.subTest(prefix=prefix, ocr=ocr):
+                    self.assertEqual(hits(text, name=name, ocr=ocr), ["Иванов","И.И."])
+                    self.assertEqual(hits(text, ["LOCATION"], ocr=ocr), ["А.С.", "Пушкина,"])
+                    self.assertEqual(hits(text, ["PERSON", "LOCATION"], name, ocr=ocr),
+                                     ["А.С.", "Пушкина,", "Иванов", "И.И."])
+        self.assertEqual(hits("Документы выданы им. И.И. Иванов", name="Иванов"),
+                         ["И.И.", "Иванов"])
+        self.assertEqual(hits("В центре работает врач И.И. Иванов", name="Иванов"),
+                         ["И.И.", "Иванов"])
+
+    def test_wrapped_place_and_separate_person(self):
+        self.assertEqual(hits("ул. им. \\\nА.С. Пушкина",name="Пушкина"), [])
+        self.assertEqual(hits("Центр диагностики, реабилитации и медицинской помощи имени А.С. Пушкина",
+                              name="Пушкина"), [])
+        self.assertEqual(hits("ГКБ им. А.А. Пет-\nрова, врач Сидоров В.Н.", name="Пет-"),
+                         ["Сидоров", "В.Н."])
+        self.assertEqual(hits("ул.им.А.С.Пушкина, д. 2",name="Пушкина"), [])
+        self.assertEqual(hits("ул. Пушкина, врач Пушкина А.С.",name="Пушкина"),
+                         ["Пушкина", "А.С."])
+        self.assertEqual(hits("ГКБ им. А.С. Пушкина паспорт РФ: 45 12 №345678",name="Пушкина"),
+                         ["45","12","№345678"])
+
+    def test_separate_columns(self):
+        words = [(0,0,8,9,"Иванов",0,0,0), (210,0,230,9,"И.И.",0,0,1)]
+        found, _ = core.find_regions(words, Detector(None), ["PERSON"], ocr=True, morphology=MORPH)
+        self.assertFalse(found)
+
+    def test_person_and_location_keep_their_categories(self):
+        words = [(j*10,0,j*10+8,9,s,0,0,j)
+                 for j,s in enumerate("ГКБ им. А.С. Пушкина, врач Иванов И.И.".split())]
+        kinds = {}
+        found, _ = core.find_regions(words, Detector("Пушкина"), ["PERSON","LOCATION"],
+                                     ocr=True, kinds=kinds, morphology=MORPH)
+        self.assertEqual(set(kinds), found)
+        self.assertEqual([kinds.get(w[:4]) for w in words],
+                         [None,None,"LOCATION","LOCATION",None,"PERSON","PERSON"])
+        self.assertEqual(hits("Клиника. Врач Петрова Н.А."), ["Петрова","Н.А."])
+
     def test_passport_markers(self):
         self.assertEqual(hits("Паспорт РФ: 45 12 №345678 выдан вчера"), ["45","12","№345678"])
         self.assertEqual(hits("Паспорт: серия 4401 номер 100004"), ["4401","100004"])

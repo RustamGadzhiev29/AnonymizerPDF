@@ -54,6 +54,77 @@ SHORT_SURNAME = re.compile(
     r"(?P<patronymic>[А-ЯЁ][А-ЯЁа-яё]+(?i:ич|овна|евна|ична|инична))\b"
 )
 
+# Keep the institution/street cue separate from the name. A standalone
+# Russian pronoun "им" or a person's title is not a place indicator.
+STREET = (r"(?i:ул[.,]|улиц[аеуы]|проспект[аеу]?|пр-т\.?|пер\.|переулок|"
+          r"площад[ьи]|пл\.|бульвар|набережная|наб\.)")
+INSTITUTION = (
+    r"(?i:больниц[аеуы]|клиник[аеуы]|институт[аеу]?|университет[аеу]?|"
+    r"школ[аеуы]|гимнази[яию]|музе[йяе]|театр[аеу]?|библиотек[аеуы]|"
+    r"центр[аеу]?|гкб|гбуз|гауз|гбу|фгбу|ркб|црб|нии|сош)"
+)
+DEDICATION = r"(?i:имени\b|им[.,])(?:\s+[|\\/](?=\s))?"
+PLACE_START = re.compile(
+    rf"(?<!\w)(?:{STREET}\s*(?:{DEDICATION}\s*)?|"
+    rf"{INSTITUTION}\b(?:\s+[а-яё](?=\s+«))?(?:\s+[«\"(]?[А-ЯЁA-Z]{{2,12}}){{0,4}}\s+{DEDICATION}\s*|"
+    rf"(?i:центр[аеу]?)\b(?:\s+[а-яё-]{{1,30}}[,)]?){{1,10}}\s+имени\s+)"
+)
+PLACE_NAME = re.compile(
+    r"(?:(?:[А-ЯЁA-Z][.,]\s*)[А-ЯЁA-Z][.,]?\s*)?"
+    r"[А-ЯЁ][а-яё]+(?:[-‐‑]\s*[А-ЯЁа-яё][а-яё]+)?(?=$|[\s.,;:»\")])"
+)
+STRICT_PAIR = r"[А-ЯЁA-Z]\s*\.\s*[А-ЯЁA-Z]\s*\."
+STRICT_FAMILY = r"(?P<family>[А-ЯЁ][а-яё]{2,}(?:-[А-ЯЁ][а-яё]+)?)"
+STRICT_NAMES = (
+    re.compile(rf"(?<!\w){STRICT_FAMILY}\s+{STRICT_PAIR}(?!\w)"),
+    re.compile(rf"(?<!\w){STRICT_PAIR}\s*{STRICT_FAMILY}(?!\w)"),
+)
+# Signatures may touch an initial. Restrict recovery to short, adjacent
+# tokens preceding an already confirmed surname on the same line.
+SIGNATURE = re.compile(
+    r"(?<!\S)(?P<initials>(?:[a-z]{1,2}|[-–])?[А-ЯЁA-Z][,.:·][А-ЯЁA-Z]\."
+    r"|[a-z]{1,2}\s+[:;][А-ЯЁA-Z]\.)\s+(?P<family>[А-ЯЁ][а-яё]{2,})\b"
+)
+JOINED_PAIR = re.compile(r"(?<!\w)(?P<pair>[А-ЯЁ]{2})\.\s+" + STRICT_FAMILY + r"(?!\w)")
+ABBREVIATIONS = {"РФ", "ИП", "АО", "СП", "ПО", "ОТ", "НА", "ЗА", "РБ", "РД", "МЗ",
+                 "ГК", "УК", "ТК", "ФЗ", "ОБ", "ПР", "УЛ", "ИМ", "ГБ", "ЦБ", "РЖ"}
+
+
+def place_regions(words):
+    """Identify just the words of an eponym, including line-wrapped names."""
+    blocks = defaultdict(list)
+    for word in words:
+        blocks[word[5]].append(word)
+    for block in blocks.values():
+        text = " ".join(w[4] for w in block)
+        for prefix in PLACE_START.finditer(text):
+            name = PLACE_NAME.match(text, prefix.end())
+            if name is None:
+                continue
+            offset = 0
+            for word in block:
+                if offset >= name.end():
+                    break
+                end = offset + len(word[4])
+                if (end > name.start() and
+                        not re.search(r"\w", text[name.end():end])):
+                    yield tuple(word[:4])
+                offset = end + 1
+
+
+def likely_family(value, morphology, *, joined=False):
+    if morphology is None:
+        return False
+    variants = morphology.parse(value)
+    if joined:
+        # Weak punctuation needs stronger evidence than a dotted pair.
+        # Include infrequent surnames supported by a productive suffix
+        # and a non-negligible morphological prediction.
+        suffix = re.search(r"(?:[оеё]в[ауы]?|ин[ауы]?|ский|ская|енко|ян|дзе|швили)$", value)
+        return any("Surn" in v.tag and (v.is_known or (suffix and v.score >= .25))
+                   for v in variants)
+    return any("Surn" in v.tag or "Name" in v.tag for v in variants)
+
 
 def word_blocks(words):
     from pii_guard.framework.normalize import normalize_safe
@@ -97,7 +168,7 @@ def surname_initials_matches(text, people):
     return selected
 
 
-def line_regions(words, passport, confirmed_names, ocr, kinds=None):
+def line_regions(words, passport, confirmed_names, ocr, kinds=None, morphology=None):
     """Match raw tokens before normalization, without crossing line boundaries."""
     def tagged(rectangles, kind):
         if kinds is not None:
@@ -121,10 +192,26 @@ def line_regions(words, passport, confirmed_names, ocr, kinds=None):
             start, end = span
             return {r for left, right, r in positions if left < end and start < right}
 
+        def adjacent(match):
+            # A single OCR line can contain several distant table cells.
+            boxes = sorted(rects(match.span()))
+            return all(b[0]-a[2] <= 1.5 * max(a[3]-a[1], b[3]-b[1])
+                       for a, b in zip(boxes, boxes[1:]))
+
         if passport:
             for match in PASSPORT_LINE.finditer(text):
                 yield from tagged(rects(match.span("series")), "PASSPORT")
                 yield from tagged(rects(match.span("number")), "PASSPORT")
+        if morphology is not None and "." in text:
+            for pattern in STRICT_NAMES:
+                for match in pattern.finditer(text):
+                    if adjacent(match) and likely_family(match["family"], morphology):
+                        yield from tagged(rects(match.span()), "PERSON")
+            if ocr:
+                for match in JOINED_PAIR.finditer(text):
+                    if (match["pair"] not in ABBREVIATIONS and adjacent(match)
+                            and likely_family(match["family"], morphology, joined=True)):
+                        yield from tagged(rects(match.span()), "PERSON")
         if confirmed_names:
             for match in SHORT_SURNAME.finditer(text):
                 if match["short"].upper() in {"РФ", "ИП", "АО", "СП", "ОТ", "ЗА", "НА", "ПО"}:
@@ -133,13 +220,17 @@ def line_regions(words, passport, confirmed_names, ocr, kinds=None):
                     yield from tagged(rects(match.span("short")), "PERSON")
             if not ocr:
                 continue
+            for match in SIGNATURE.finditer(text):
+                if adjacent(match) and rects(match.span("family")) & confirmed_names:
+                    yield from tagged(rects(match.span("initials")), "PERSON")
             for pattern in OCR_NAME_PATTERNS:
                 for match in pattern.finditer(text):
                     if rects(match.span("name")) & confirmed_names:
                         yield from tagged(rects(match.span()), "PERSON")
 
 
-def find_regions(words, anonymizer, entities, surname_initials_only=False, *, ocr=False, kinds=None):
+def find_regions(words, anonymizer, entities, surname_initials_only=False, *, ocr=False, kinds=None,
+                 morphology=None):
     blocks = word_blocks(words)
     if not blocks:
         return set(), 0
@@ -147,6 +238,7 @@ def find_regions(words, anonymizer, entities, surname_initials_only=False, *, oc
     result = anonymizer.anonymize(texts, entities=entities)
     regions = set()
     confirmed_names = set()
+    other_regions = set()
     unmapped = 0
     for block, normalized, matches in zip(
         blocks, result.normalized_texts, result.entities, strict=True,
@@ -171,14 +263,30 @@ def find_regions(words, anonymizer, entities, surname_initials_only=False, *, oc
                 last = max(end for _, end in indices)
                 matched = {rect for _, rect in block[first:last]}
                 regions.update(matched)
+                if match.get("entity_type", "PERSON") != "PERSON":
+                    other_regions.update(matched)
                 if kinds is not None:
                     for rect in matched:
                         kinds[rect] = match.get("entity_type", "PERSON")
                 if "PERSON" in entities and match.get("entity_type") == "PERSON":
                     confirmed_names.update(matched)
     passport = "PASSPORT" in entities and not surname_initials_only
-    if passport or confirmed_names:
-        regions.update(line_regions(words, passport, confirmed_names, ocr, kinds))
+    people_enabled = "PERSON" in entities
+    if passport or people_enabled:
+        regions.update(line_regions(words, passport, confirmed_names, ocr, kinds,
+                                    morphology if people_enabled else None))
+    if (people_enabled or "LOCATION" in entities) and not surname_initials_only:
+        places = set(place_regions(words)) - other_regions
+        if "LOCATION" in entities:
+            regions.update(places)
+            if kinds is not None:
+                for rect in places:
+                    kinds[rect] = "LOCATION"
+        else:
+            regions.difference_update(places)
+            if kinds is not None:
+                for rect in places:
+                    kinds.pop(rect, None)
     return regions, unmapped
 
 

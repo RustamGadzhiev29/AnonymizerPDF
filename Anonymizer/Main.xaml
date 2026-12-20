@@ -190,9 +190,9 @@
         <TextBlock Name="SettingsTitle" FontSize="21" FontWeight="SemiBold" Text="Настройки" Margin="0,0,0,20"/>
         <TextBlock FontSize="16" Text="Что скрыть" FontWeight="SemiBold" Margin="0,0,0,7"/>
         <StackPanel Name="Types">
-        <CheckBox IsChecked="True" Tag="PERSON" Content="ФИО и фамилии с инициалами" ToolTip="Включает также распознанные отдельные имена и фамилии"/>
+        <CheckBox IsChecked="True" Tag="PERSON" Content="ФИО и фамилии с инициалами" ToolTip="Включает отдельные имена и фамилии. Для имён в названиях улиц и учреждений включите «Адреса и места»."/>
         <CheckBox IsChecked="True" Tag="PASSPORT" Content="Серия и номер паспорта" ToolTip="Дата выдачи, код и орган выдачи не входят"/>
-        <CheckBox Tag="LOCATION" Content="Адреса и места"/>
+        <CheckBox Tag="LOCATION" Content="Адреса и места" ToolTip="Включает распознанные имена в названиях улиц и учреждений."/>
         <CheckBox Tag="PHONE_NUMBER" Content="Телефоны"/>
         <CheckBox Tag="EMAIL_ADDRESS" Content="Электронная почта"/>
         <CheckBox Tag="INN" Content="ИНН"/>

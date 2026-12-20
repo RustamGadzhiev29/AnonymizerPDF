@@ -165,7 +165,7 @@ def analyze(types, *, angle, words, images, scanned, notes, ocr, scale, transfor
     missed = 0
     if not scanned:
         kinds = {}
-        found, missed = find_regions(words, detector, types, kinds=kinds)
+        found, missed = find_regions(words, detector, types, kinds=kinds, morphology=morphology)
         for area in found:
             regions[tuple(fitz.Rect(area) * matrix)] = (False, kinds.get(area, "OTHER"))
     if scanned or images:
@@ -173,7 +173,7 @@ def analyze(types, *, angle, words, images, scanned, notes, ocr, scale, transfor
         if not ocr:
             notes.append("OCR не распознал текст")
         kinds = {}
-        extra, lost = find_regions(ocr, detector, types, ocr=True, kinds=kinds)
+        extra, lost = find_regions(ocr, detector, types, ocr=True, kinds=kinds, morphology=morphology)
         missed += lost
         parts = [fitz.Rect(image) * matrix for image in images]
         for area in extra:
@@ -262,7 +262,7 @@ def page_loop():
     # A pool lives for one scan or one save. Cache only already masked JPEGs
     # for the next quality setting, never unredacted pages or OCR output.
     alternatives = {}
-    remaining = 24 * 1024 * 1024
+    remaining = jpeg_budget
     try:
         load(input_path)
         if stamp != input_stamp:
@@ -298,24 +298,25 @@ def page_loop():
         page_pipe.close()
 
 
-def worker_limit(count, cpus, free_mb, pixels):
+def worker_limit(count, cpus, free_mb, pixels, exporting=False):
     # Leave RAM for the UI, the model and Windows. Large pages need extra
     # room for Tesseract's working images and intermediate RGB buffers.
     if count < 4:
         return 1
-    budget_mb = 320 + (pixels * 48 >> 20)
+    # Export processes don't load morphology or allocate OCR working images.
+    budget_mb = 192 + (pixels * 32 >> 20) if exporting else 320 + (pixels * 48 >> 20)
     return max(1, min(4, count, cpus // 2, (free_mb - 1536) // budget_mb))
 
 
 @contextmanager
-def page_workers():
+def page_workers(*, exporting=False):
     # The desktop ships Python sources as resources. Start independent
     # interpreters from the same bytes; no temporary scripts or OCR files.
     workers = {}
     memory = (ctypes.c_ulonglong * 8)(64)
     if "engine_source" in globals() and ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(memory)):
         pixels = math.ceil(max(p.rect.get_area() for p in doc) * (DPI / 72)**2)
-        count = worker_limit(len(doc), os.cpu_count() or 1, memory[2] >> 20, pixels)
+        count = worker_limit(len(doc), os.cpu_count() or 1, memory[2] >> 20, pixels, exporting)
     else:
         count = 1
     ctx = mp.get_context("spawn")
@@ -329,7 +330,8 @@ def page_workers():
                     # Some managed desktops disallow local named pipes.
                     # Continue with the available processes or sequentially.
                     break
-                scope = dict(page_pipe=child, input_path=source, input_stamp=stamp)
+                scope = dict(page_pipe=child, input_path=source, input_stamp=stamp,
+                             jpeg_budget=96 * 1024 * 1024 // count)
                 proc = ctx.Process(target=exec, args=(engine_source, scope), daemon=True)
                 try:
                     proc.start()
@@ -429,7 +431,7 @@ def save(task):
     with tempfile.NamedTemporaryFile(dir=target.parent, prefix="anon_",suffix=".tmp",delete=False) as tmp:
         staged = Path(tmp.name)
     try:
-        with page_workers() as workers:
+        with page_workers(exporting=True) as workers:
             for attempt, (dpi,quality) in enumerate(options):
                 next_quality = None
                 if attempt + 1 < len(options) and options[attempt + 1][0] == dpi == DPI:
