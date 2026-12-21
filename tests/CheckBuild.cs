@@ -25,11 +25,26 @@ static class CheckBuild {
         var type = assembly.GetType("Desktop", true);
         var desktop = Activator.CreateInstance(type, true);
         var win = (Window)type.GetField("win", Internal).GetValue(desktop);
+        if (win.FindName("About") == null) throw new Exception("About button missing.");
+        var about = (Window)type.GetMethod("AboutWindow", Internal).Invoke(desktop, null);
+        var version = (TextBlock)((FrameworkElement)about.Content).FindName("Version");
+        if (!version.Text.Contains(FileVersionInfo.GetVersionInfo(exe).ProductVersion))
+            throw new Exception("Incorrect version in About.");
+        Console.WriteLine("About: " + version.Text);
+        about.Close();
         var status = (TextBlock)win.FindName("Status");
         string input = Path.Combine(folder, "names_passport_scan.pdf");
         string output = Path.Combine(folder, "result.pdf");
         try {
             await (Task)type.GetMethod("OpenFile", Internal).Invoke(desktop, new object[]{input});
+            if (File.Exists(Path.Combine(Path.GetDirectoryName(exe), "packages.txt"))) {
+                var engine = type.GetField("engine", Internal).GetValue(desktop);
+                var process = (Process)engine.GetType().GetField("process", Internal).GetValue(engine);
+                var expected = Path.Combine(Path.GetDirectoryName(exe), @"runtime\python\python.exe");
+                if (process == null || !String.Equals(process.StartInfo.FileName, expected, StringComparison.OrdinalIgnoreCase))
+                    throw new Exception("Installed application did not use its included runtime.");
+                Console.WriteLine("Bundled Python verified.");
+            }
             if (!((Button)win.FindName("Scan")).IsEnabled) throw new Exception(status.Text);
             await (Task)type.GetMethod("Scan", Internal).Invoke(desktop, null);
             if (!((Button)win.FindName("Save")).IsEnabled) throw new Exception(status.Text);

@@ -26,7 +26,9 @@ import pymupdf as fitz
 
 fitz.TOOLS.set_small_glyph_heights(True)
 home = Path(sys.argv[1])
-tess = home / "tessdata"
+# Tesseract uses narrow paths on Windows. LocalEngine sets the current
+# directory to the runtime, which may have a Cyrillic absolute path.
+tess = Path("tessdata") if Path.cwd() == home else home / "tessdata"
 model = home / "models" / "rubert"
 page_pipe = globals().get("page_pipe")
 if page_pipe is None:

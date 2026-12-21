@@ -65,8 +65,7 @@
     <None Include="App.ico" />
     <None Include="README.md" />
     <None Include="build.ps1" />
-    <None Include="Setup.cs" />
-    <None Include="bundle.py" />
+    <None Include="Setup.iss" />
     <None Include="runtime.py" />
     <None Include="setup.ps1" />
   </ItemGroup>

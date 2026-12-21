@@ -2,16 +2,16 @@
 from pathlib import Path
 import csv, sys, os, shutil
 from concurrent.futures import ThreadPoolExecutor
-import json
+from email.parser import BytesParser
 
-project = Path(__file__).resolve().parent
 base = Path(os.environ["LOCALAPPDATA"]) / "pii-local"
 python = Path(sys.base_prefix)
 lib = Path(sys.prefix) / 'Lib' / 'site-packages'
-stage = project.parent/'work'/'desktop'/'portable'
+stage = Path(sys.argv[1]).resolve()
 runtime = stage/'runtime'
 pydir = runtime/'python'
 copies = {}
+packages = []
 
 
 def add(src, dest):
@@ -25,7 +25,9 @@ def copy(pair):
     shutil.copyfile(src, dest)
 
 
-assert sys.version_info[:2] == (3,12) and lib.parent.parent.samefile(base/'.venv')
+if sys.version_info[:2] != (3,12) or not lib.parent.parent.samefile(base/'.venv'):
+    raise RuntimeError('Build with Python 3.12 from pii-local')
+runtime.mkdir(parents=True, exist_ok=False)
 for name in ['python.exe','python312.dll','python3.dll','vcruntime140.dll','vcruntime140_1.dll','LICENSE.txt']:
     add(python/name, pydir/name)
 for dll in (python/'DLLs').iterdir():
@@ -39,12 +41,14 @@ for py in (python/'Lib').rglob('*.py'):
 for info in lib.glob('*.dist-info'):
     if info.name.startswith("pip-"):
         continue
+    meta = BytesParser().parsebytes((info/'METADATA').read_bytes(), headersonly=True)
+    packages.append(f"{meta['Name']}=={meta['Version']}")
     with (info/'RECORD').open(encoding='utf8') as f:
         for path,*_ in csv.reader(f):
             rel=Path(path)
             if (rel.is_absolute() or '..' in rel.parts or '__pycache__' in rel.parts or
                 rel.name in ('direct_url.json','REQUESTED','INSTALLER','RECORD') or
-                rel.suffix in ('.pyc','.pyo','.lib','.pdb','.pth','.exe','.bat') or
+                rel.suffix.lower() in ('.pyc','.pyo','.lib','.pdb','.pth','.exe','.bat','.pdf','.docx','.pfx','.key') or
                 'tests' in rel.parts or rel.parts[:2]==('torch','include')):
                 continue
             add(lib/rel, pydir/'Lib'/'site-packages'/rel)
@@ -53,7 +57,18 @@ for what,names in [('models/rubert',('model.safetensors','config.json','tokenize
                    ('pii-guard',('LICENSE','NOTICE'))]:
     for name in names:
         add(base/what/name, runtime/what/name)
+        if name != 'NOTICE' and runtime/what/name not in copies:
+            raise FileNotFoundError(str(base/what/name))
 
+roots = [p.resolve() for p in (python, lib, base/'models'/'rubert', base/'tessdata', base/'pii-guard')]
+for target, source in copies.items():
+    path = source.resolve()
+    if not target.is_relative_to(runtime) or not any(path.is_relative_to(root) for root in roots):
+        raise ValueError('Unexpected package file: ' + str(target))
+for name in ('python.exe','python312.dll','LICENSE.txt'):
+    if pydir/name not in copies:
+        raise FileNotFoundError(name)
+(stage/'packages.txt').write_text('\n'.join(sorted(packages))+'\n', encoding='utf8')
 print('Preparing',len(copies),'files',flush=True)
 with ThreadPoolExecutor(6) as pool:
     list(pool.map(copy,copies.items()))

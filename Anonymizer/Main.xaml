@@ -3,6 +3,25 @@
  WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" FontSize="14" Foreground="#1B3044"
  UseLayoutRounding="True" AllowDrop="True">
  <Window.Resources>
+  <DataTemplate x:Key="AboutPanel">
+   <StackPanel Background="White" TextBlock.Foreground="#223F54">
+    <Border Background="#11283A" Padding="26,22">
+     <StackPanel>
+      <TextBlock Text="Анонимайзер PDF" Foreground="White" FontSize="23" FontWeight="SemiBold"/>
+      <TextBlock Name="Version" Margin="0,6,0,0" Foreground="#61E0C3" FontSize="14"/>
+     </StackPanel>
+    </Border>
+    <StackPanel Margin="26,22" TextBlock.FontSize="14">
+     <TextBlock TextWrapping="Wrap" Text="Программа обрабатывает документы на этом компьютере. Интернет для поиска и сохранения не нужен."/>
+     <TextBlock Margin="0,16" TextWrapping="Wrap" Text="RuBERT и PII Guard находят персональные данные. Tesseract распознаёт сканы. PyMuPDF формирует копию PDF."/>
+     <Border Background="#FFF3DC" CornerRadius="7" Padding="12">
+      <TextBlock TextWrapping="Wrap" Text="Перед отправкой проверьте каждую страницу. Автоматический поиск может пропустить данные, особенно в подписях и на печатях."/>
+     </Border>
+     <TextBlock Margin="0,16" FontSize="13" Foreground="#546A7C" TextWrapping="Wrap" Text="Инструкция, исходный код и лицензии компонентов находятся в папке установки."/>
+     <Button IsCancel="True" IsDefault="True" HorizontalAlignment="Right" Padding="20,7" Content="Закрыть"/>
+    </StackPanel>
+   </StackPanel>
+  </DataTemplate>
   <Style TargetType="Button">
    <Setter Property="Background" Value="White"/><Setter Property="Foreground" Value="#1B374F"/>
    <Setter Property="BorderBrush" Value="#CED9E3"/><Setter Property="BorderThickness" Value="1"/>
@@ -56,6 +75,7 @@
      <Ellipse Width="7" Height="7" Fill="#54E2B4" Margin="0,1,8,0"/>
      <TextBlock Text="Локальный режим" Foreground="#C7E6E6" FontSize="13"/>
     </StackPanel>
+    <Button Name="About" DockPanel.Dock="Right" Content="?" Margin="10,0,0,0" Padding="12,7" FontSize="16" Background="#223F54" Foreground="White" BorderBrush="#50687A" VerticalAlignment="Center" AutomationProperties.Name="О программе" ToolTip="О программе"/>
     <Button Name="Save" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="10,0,0,0" Visibility="Collapsed" Background="#61E0C3" BorderBrush="#61E0C3" Foreground="#0A3837" ToolTip="Сохранить копию (Ctrl+S)">
      <StackPanel Orientation="Horizontal">
       <Path Stroke="#0A3837" StrokeThickness="1.6" StrokeLineJoin="Round" VerticalAlignment="Center" Margin="0,0,9,0" Data="M8 0V11 M3 6L8 11 13 6 M1 11V15 H15V11"/>

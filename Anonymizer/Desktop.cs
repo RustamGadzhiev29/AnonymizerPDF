@@ -14,7 +14,9 @@ using Box = System.Windows.Shapes.Rectangle;
 using System.Reflection;
 
 [assembly: AssemblyTitle("Анонимайзер PDF")]
-[assembly: AssemblyVersion("0.1.0.0")]
+[assembly: AssemblyVersion("0.2.0.0")]
+[assembly: AssemblyFileVersion("0.2.0.0")]
+[assembly: AssemblyInformationalVersion("0.2.0-beta")]
 [assembly: AssemblyProduct("Анонимайзер PDF")]
 
 partial class Desktop {
@@ -376,6 +378,16 @@ partial class Desktop {
             Status("Установлен ручной поворот страницы. Для нового распознавания повторите поиск.");
         });
     }
+    Window AboutWindow() {
+        var content=(FrameworkElement)((DataTemplate)win.Resources["AboutPanel"]).LoadContent();
+        var version=typeof(Desktop).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>();
+        ((TextBlock)content.FindName("Version")).Text=version.InformationalVersion+"   ·   Windows x64";
+        return new Window {
+            Title="О программе", Owner=win.IsLoaded ? win : null, Content=content, Width=460,
+            ResizeMode=ResizeMode.NoResize, ShowInTaskbar=false, SizeToContent=SizeToContent.Height,
+            WindowStartupLocation=WindowStartupLocation.CenterOwner, FontFamily=win.FontFamily
+        };
+    }
     Desktop() {
         using(var stream=LocalEngine.Resource("Main.xaml")) win=(Window)XamlReader.Load(stream);
         win.Width=Math.Min(win.Width,SystemParameters.WorkArea.Width);
@@ -386,6 +398,7 @@ partial class Desktop {
         pageNo=Get<TextBox>("PageNo");
         engine.Progress=Progress;
         WireReview();
+        Btn("About").Click+=(s,e)=>AboutWindow().ShowDialog();
         view.SizeChanged+=(s,e)=>{if(!start.HasValue)Scale(zoom);};
         Btn("Open").Click+=(s,e)=>Choose();
         Btn("Choose").Click+=(s,e)=>Choose();
@@ -449,7 +462,8 @@ partial class Desktop {
             var app=new Application();
             var desktop=new Desktop();
             if(args.Length==1) desktop.win.Loaded+=async(s,e)=>await desktop.OpenFile(args[0]);
-            app.Run(desktop.win);
+            using (new System.Threading.Mutex(false, "AnonymizerPDF.Running.x64"))
+                app.Run(desktop.win);
         } catch(Exception e) {MessageBox.Show("Ошибка приложения. "+e.Message,"Анонимайзер PDF");}
     }
     #endif

@@ -31,12 +31,13 @@ class LocalEngine : IDisposable {
     public bool Alive { get {return process!=null && !process.HasExited;} }
     public async Task Start() {
         if (Alive) return;
-        var home = Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"runtime");
-        if (!Directory.Exists(home))
+        var dir = Path.GetDirectoryName(typeof(LocalEngine).Assembly.Location);
+        var home = Path.Combine(dir,"runtime");
+        if (!Directory.Exists(home) && !File.Exists(Path.Combine(dir,"packages.txt")))
             home=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"pii-local");
         var py=Path.Combine(home,"python","python.exe");
         if(!File.Exists(py)) py=Path.Combine(home,".venv","Scripts","python.exe");
-        if(!File.Exists(py)) throw new Exception("Локальные компоненты не найдены. Для этой сборки нужна среда pii-local.");
+        if(!File.Exists(py)) throw new Exception("Не найден локальный Python. Повторите установку программы или проверьте среду разработки pii-local.");
         using (var code = new MemoryStream()) {
             foreach(string name in new[]{"core.py","worker.py"}) {
                 using(var stream=Resource(name)) stream.CopyTo(code);
