@@ -61,6 +61,25 @@ tessdata/
 *.tiff
 *.txt
 
+# Audio recordings and subtitle exports
+*.wav
+*.mp3
+*.m4a
+*.mp4
+*.aac
+*.wma
+*.flac
+*.ogg
+*.oga
+*.opus
+*.amr
+*.webm
+*.mka
+*.dss
+*.srt
+*.vtt
+*.transcript.json
+
 # Existing source files in otherwise untracked build/test folders
 /outputs/*
 !/outputs/Инструкция.txt
