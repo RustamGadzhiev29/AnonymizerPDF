@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([string]$Python = 'python.exe')
+param([string]$Python = 'python.exe', [switch]$TurboOnly)
 $ErrorActionPreference = 'Stop'
 $base = Join-Path $env:LOCALAPPDATA 'AnonymizerPDF-Audio'
 $envDir = Join-Path $base '.venv'
@@ -14,5 +14,7 @@ if (!(Test-Path -LiteralPath $engine)) {
 if ($LASTEXITCODE) {throw 'Speech dependencies failed'}
 & $engine -I -m pip check
 if ($LASTEXITCODE) {throw 'Incompatible packages'}
-& $engine -I -B -X utf8 "$PSScriptRoot\install_models.py"
+$modelArgs = @()
+if ($TurboOnly) { $modelArgs = @('--models','large-v3-turbo') }
+& $engine -I -B -X utf8 "$PSScriptRoot\install_models.py" @modelArgs
 if ($LASTEXITCODE) {throw 'Incomplete speech models'}

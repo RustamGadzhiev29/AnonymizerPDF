@@ -49,7 +49,7 @@ def load_model(name, threads=6):
                         num_workers=1, local_files_only=True)
 
 
-def recognize(model, source):
+def decode(source, *, desktop=False):
     import av
     import numpy as np
     # Only the supplied file object is needed. Forbid secondary URLs / playlists.
@@ -57,6 +57,8 @@ def recognize(model, source):
     pcm = bytearray()
     with require_local(source).open("rb") as stream:
         with av.open(stream, mode="r", options={"protocol_whitelist": "pipe"}) as container:
+            if desktop and container.format.name not in ("mp3", "wav"):
+                raise ValueError("Unsupported audio container")
             if not container.streams.audio:
                 raise ValueError("Missing audio stream")
             for frame in container.decode(audio=0):
@@ -67,8 +69,16 @@ def recognize(model, source):
     if not pcm:
         raise ValueError("Empty audio")
     audio = np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768.0
-    del pcm
+    return audio
+
+
+def transcribe(model, audio):
     segments, _ = model.transcribe(audio, language="ru", task="transcribe",
                                    temperature=0.0, beam_size=5, condition_on_previous_text=False,
                                    vad_filter=True, word_timestamps=True)
-    return len(audio) / 16000, list(segments)
+    return segments
+
+
+def recognize(model, source):
+    audio = decode(source)
+    return len(audio) / 16000, list(transcribe(model, audio))

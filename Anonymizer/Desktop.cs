@@ -63,6 +63,7 @@ partial class Desktop {
     }
     string Mode() { return String.Join(",",Types())+Tick("Auto"); }
     void Update() {
+        UpdateAudio();
         bool active=pages!=null && !busy;
         bool ready=active && bitmap!=null;
         Btn("Open").IsEnabled=Btn("Choose").IsEnabled=!busy;
@@ -78,7 +79,7 @@ partial class Desktop {
         Matches.IsEnabled=active;
         Get<StackPanel>("PageStack").IsEnabled=active;
         Btn("Reviewed").IsEnabled=ready && !original;
-        Visible("Save",pages!=null);
+        Visible("Save",!audioMode && pages!=null);
         Visible("Tabs",pages!=null);
         Visible("SettingsTitle",pages==null);
         Btn("Reveal").Content=original?"К маскам":"Оригинал";
@@ -143,6 +144,14 @@ partial class Desktop {
             bar.IsIndeterminate=result.total==0;
             if(result.total>0)bar.Value=100.0*result.done/result.total;
         });
+    }
+    async Task OpenInput(string path) {
+        if(IsAudio(path)){OpenAudio(path);return;}
+        if(!String.Equals(Path.GetExtension(path),".pdf",StringComparison.OrdinalIgnoreCase)) {
+            Status("Поддерживаются PDF, MP3 и WAV.",true);return;
+        }
+        SwitchMode(false);
+        await OpenFile(path);
     }
     async Task OpenFile(string path) {
         if(busy || !Discard())return;
@@ -398,6 +407,7 @@ partial class Desktop {
         pageNo=Get<TextBox>("PageNo");
         engine.Progress=Progress;
         WireReview();
+        WireAudio();
         Btn("About").Click+=(s,e)=>AboutWindow().ShowDialog();
         view.SizeChanged+=(s,e)=>{if(!start.HasValue)Scale(zoom);};
         Btn("Open").Click+=(s,e)=>Choose();
@@ -406,6 +416,7 @@ partial class Desktop {
         Btn("Save").Click+=(s,e)=>SaveDialog();
         Btn("Cancel").Click+=async (s,e)=>{
             Btn("Cancel").IsEnabled=false;
+            if(audioMode){CancelAudio();return;}
             Status("Остановка после текущей операции…");
             try {await engine.Send(new{op="cancel"});} catch {Status("Обработчик завершён.",true);}
         };
@@ -431,6 +442,13 @@ partial class Desktop {
         pageNo.LostKeyboardFocus+=(s,e)=>pageNo.Text=(index+1).ToString();
         win.PreviewKeyDown+=(s,e)=>{
             if(busy)return;
+            if(audioMode) {
+                if(Keyboard.Modifiers==ModifierKeys.Control) {
+                    if(e.Key==Key.O){PickAudio();e.Handled=true;}
+                    if(e.Key==Key.S){SaveAudioDialog();e.Handled=true;}
+                }
+                return;
+            }
             if(e.Key==Key.Escape){ResetDrag();selected=null;Draw();SyncSelection();Update();}
             if(e.Key==Key.Delete && !pageNo.IsKeyboardFocusWithin && selected!=null){RemoveSelected();e.Handled=true;}
             if(Keyboard.Modifiers==ModifierKeys.Control) {
@@ -446,12 +464,12 @@ partial class Desktop {
             e.Handled=true;
             if(busy)return;
             var files=e.Data.GetData(DataFormats.FileDrop) as string[];
-            if(files!=null && files.Length==1)await OpenFile(files[0]);
-            else Status("Перетащите один PDF за раз.",true);
+            if(files!=null && files.Length==1)await OpenInput(files[0]);
+            else Status("Перетащите один PDF, MP3 или WAV за раз.",true);
         };
         win.Closing+=(s,e)=>{
             if(busy){Status("Дождитесь завершения операции или нажмите «Остановить».");e.Cancel=true;}
-            else if(!Discard())e.Cancel=true;
+            else if(!DiscardAudio() || !Discard())e.Cancel=true;
         };
         win.Closed+=(s,e)=>engine.Dispose();
         Update();
@@ -461,7 +479,7 @@ partial class Desktop {
         try {
             var app=new Application();
             var desktop=new Desktop();
-            if(args.Length==1) desktop.win.Loaded+=async(s,e)=>await desktop.OpenFile(args[0]);
+            if(args.Length==1) desktop.win.Loaded+=async(s,e)=>await desktop.OpenInput(args[0]);
             using (new System.Threading.Mutex(false, "AnonymizerPDF.Running.x64"))
                 app.Run(desktop.win);
         } catch(Exception e) {MessageBox.Show("Ошибка приложения. "+e.Message,"Анонимайзер PDF");}

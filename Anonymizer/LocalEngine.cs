@@ -14,7 +14,15 @@ public class PageInfo {
     public string note { get; set; }
     public PageInfo() { boxes=new List<double[]>(); note=""; }
 }
+public class AudioAlert {
+    public double start, end;
+    public string label, suggestion;
+}
 public class Result {
+    public string text;
+    public int missed;
+    public double duration;
+    public AudioAlert[] alerts;
     public string kind, message, image;
     public int count, done, total, dpi;
     public long size;
@@ -29,17 +37,19 @@ class LocalEngine : IDisposable {
     static readonly UTF8Encoding Utf8 = new UTF8Encoding(false);
     public Action<Result> Progress;
     public bool Alive { get {return process!=null && !process.HasExited;} }
-    public async Task Start() {
+    public async Task Start(bool speech=false) {
         if (Alive) return;
         var dir = Path.GetDirectoryName(typeof(LocalEngine).Assembly.Location);
         var home = Path.Combine(dir,"runtime");
         if (!Directory.Exists(home) && !File.Exists(Path.Combine(dir,"packages.txt")))
             home=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"pii-local");
+        if(speech) home=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"AnonymizerPDF-Audio");
         var py=Path.Combine(home,"python","python.exe");
         if(!File.Exists(py)) py=Path.Combine(home,".venv","Scripts","python.exe");
+        if(speech && !File.Exists(py)) throw new Exception("Аудиомодуль не установлен. Выполните Anonymizer\\audio\\Install.ps1 для этого пользователя.");
         if(!File.Exists(py)) throw new Exception("Не найден локальный Python. Повторите установку программы или проверьте среду разработки pii-local.");
         using (var code = new MemoryStream()) {
-            foreach(string name in new[]{"core.py","worker.py"}) {
+            foreach(string name in speech ? new[]{"speech.py","desktop_speech.py"} : new[]{"core.py","worker.py"}) {
                 using(var stream=Resource(name)) stream.CopyTo(code);
                 code.WriteByte(10);
             }
@@ -72,6 +82,9 @@ class LocalEngine : IDisposable {
             if(result.kind=="error")throw new Exception(result.message);
             return result;
         }
+    }
+    public void Stop() {
+        try { if(Alive) process.Kill(); } catch(InvalidOperationException) {}
     }
     public void Dispose() {
         if(process==null)return;

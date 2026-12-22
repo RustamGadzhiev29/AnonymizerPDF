@@ -13,7 +13,7 @@
     </Border>
     <StackPanel Margin="26,22" TextBlock.FontSize="14">
      <TextBlock TextWrapping="Wrap" Text="Программа обрабатывает документы на этом компьютере. Интернет для поиска и сохранения не нужен."/>
-     <TextBlock Margin="0,16" TextWrapping="Wrap" Text="RuBERT и PII Guard находят персональные данные. Tesseract распознаёт сканы. PyMuPDF формирует копию PDF."/>
+     <TextBlock Margin="0,16" TextWrapping="Wrap" Text="RuBERT и PII Guard находят персональные данные. Tesseract распознаёт сканы. PyMuPDF формирует копию PDF. Для расшифровки записей используется локальная модель Whisper Large-v3 Turbo."/>
      <Border Background="#FFF3DC" CornerRadius="7" Padding="12">
       <TextBlock TextWrapping="Wrap" Text="Перед отправкой проверьте каждую страницу. Автоматический поиск может пропустить данные, особенно в подписях и на печатях."/>
      </Border>
@@ -70,11 +70,11 @@
      <Path Fill="White" Stretch="Uniform" Margin="9,7" Data="F0 M0,3 L12,0 24,3 24,13 Q23,24 12,29 Q1,24 0,13Z M5,10H19V13H5Z M5,16H15V19H5Z"/>
     </Border>
     <TextBlock Text="Анонимайзер PDF" Foreground="White" FontWeight="SemiBold" FontSize="20" Margin="12,0,0,0" VerticalAlignment="Center"/>
-    <Border Width="1" Height="22" Background="#43586A" Margin="22,0"/>
-    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-     <Ellipse Width="7" Height="7" Fill="#54E2B4" Margin="0,1,8,0"/>
-     <TextBlock Text="Локальный режим" Foreground="#C7E6E6" FontSize="13"/>
+    <StackPanel Orientation="Horizontal" Margin="24,0,0,0" VerticalAlignment="Center">
+     <Button Name="PdfMode" Content="PDF" Padding="15,7" Foreground="White" BorderThickness="0"/>
+     <Button Name="AudioMode" Content="Аудиозаписи" Margin="4,0,0,0" Padding="15,7" Foreground="White" BorderThickness="0"/>
     </StackPanel>
+    <Button Name="OpenAudio" DockPanel.Dock="Right" VerticalAlignment="Center" Content="Открыть аудио" ToolTip="Открыть MP3 или WAV (Ctrl+O)" Background="#223F54" BorderBrush="#50687A" Foreground="White" Margin="10,0,0,0" Visibility="Collapsed"/>
     <Button Name="About" DockPanel.Dock="Right" Content="?" Margin="10,0,0,0" Padding="12,7" FontSize="16" Background="#223F54" Foreground="White" BorderBrush="#50687A" VerticalAlignment="Center" AutomationProperties.Name="О программе" ToolTip="О программе"/>
     <Button Name="Save" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="10,0,0,0" Visibility="Collapsed" Background="#61E0C3" BorderBrush="#61E0C3" Foreground="#0A3837" ToolTip="Сохранить копию (Ctrl+S)">
      <StackPanel Orientation="Horizontal">
@@ -87,7 +87,7 @@
     </Button>
    </DockPanel>
   </Border>
-  <Grid Grid.Row="1">
+  <Grid Name="PdfView" Grid.Row="1">
    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="294"/></Grid.ColumnDefinitions>
    <Grid Name="Empty" Margin="32">
     <Rectangle Stroke="#AAC8CA" RadiusX="18" RadiusY="18" StrokeDashArray="5 5" StrokeThickness="1.5" Fill="#FBFDFE"/>
@@ -270,6 +270,87 @@
        </ListBox>
       </DockPanel>
      </Grid>
+    </DockPanel>
+   </Border>
+  </Grid>
+  <Grid Name="AudioView" Grid.Row="1" Visibility="Collapsed">
+   <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="304"/></Grid.ColumnDefinitions>
+   <Grid Margin="18,16">
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+    <Border Background="White" Padding="18,14" CornerRadius="10" BorderBrush="#DFE6EC" BorderThickness="1">
+     <StackPanel>
+      <DockPanel>
+       <Button DockPanel.Dock="Right" Name="Recognize" Content="Распознать речь" Style="{StaticResource Action}"/>
+       <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+        <TextBlock Name="AudioName" Text="Аудиозапись" TextTrimming="CharacterEllipsis" FontSize="17" FontWeight="SemiBold"/>
+        <TextBlock Text="Whisper Large-v3 Turbo   ·   Русский язык   ·   На этом ПК" Style="{StaticResource Help}" Margin="0,3,0,0"/>
+       </StackPanel>
+      </DockPanel>
+      <DockPanel Name="Transport" Margin="0,14,0,0">
+       <Button Name="Play" Style="{StaticResource Tool}" Content="▶" MinWidth="44" AutomationProperties.Name="Воспроизведение или пауза"/>
+       <TextBlock DockPanel.Dock="Right" Name="AudioTime" FontFamily="Consolas" VerticalAlignment="Center" Margin="12,0,0,0" Text="00:00:00 / 00:00:00"/>
+       <Slider Name="Seek" AutomationProperties.Name="Позиция в записи" IsMoveToPointEnabled="True" VerticalAlignment="Center" Margin="10,0,0,0"/>
+      </DockPanel>
+     </StackPanel>
+    </Border>
+    <DockPanel Grid.Row="1" Margin="0,14,0,10" LastChildFill="False">
+     <Button Name="DraftTab" Content="Расшифровка" Style="{StaticResource Tool}"/>
+     <Button Name="CleanTab" Content="Для экспорта" Style="{StaticResource Tool}"/>
+     <Button Name="HideText" DockPanel.Dock="Right" Content="Скрыть выделение" Style="{StaticResource Tool}" ToolTip="Заменить выделенный текст в копии на [СКРЫТО]"/>
+     <Button Name="PlayLine" DockPanel.Dock="Right" Content="▶  С этой строки" Style="{StaticResource Tool}" ToolTip="Перейти к ближайшему таймкоду перед курсором"/>
+    </DockPanel>
+    <Border Grid.Row="2" Background="White" CornerRadius="10" BorderThickness="1" BorderBrush="#DBE3EA" Padding="14,12">
+     <DockPanel>
+      <Border DockPanel.Dock="Bottom" Background="#F2F6F9" CornerRadius="6" Padding="10,7" Margin="0,8,0,0">
+       <TextBlock Name="AudioHint" Style="{StaticResource Help}"/>
+      </Border>
+      <Grid>
+       <Grid.Resources>
+        <Style TargetType="TextBox">
+         <Setter Property="AcceptsReturn" Value="True"/><Setter Property="TextWrapping" Value="Wrap"/>
+         <Setter Property="VerticalScrollBarVisibility" Value="Auto"/><Setter Property="BorderThickness" Value="0"/>
+         <Setter Property="Padding" Value="4,2,8,0"/><Setter Property="FontSize" Value="16"/>
+         <Setter Property="TextBlock.LineHeight" Value="25"/><Setter Property="Foreground" Value="#1B374F"/>
+         <Setter Property="SpellCheck.IsEnabled" Value="False"/>
+        </Style>
+       </Grid.Resources>
+       <TextBox Name="Draft" AutomationProperties.Name="Исходная расшифровка"/>
+       <TextBox Name="Clean" Visibility="Collapsed" AutomationProperties.Name="Текст для экспорта"/>
+       <StackPanel Name="AudioEmpty" VerticalAlignment="Center" HorizontalAlignment="Center">
+        <Border Width="76" Height="76" CornerRadius="38" Background="#E3F5F0" Margin="0,0,0,16">
+         <Path Stroke="#00796E" StrokeThickness="4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" VerticalAlignment="Center" HorizontalAlignment="Center" Data="M0 15V21 M8 7V29 M16 0V36 M24 9V27 M32 4V32 M40 14V22"/>
+        </Border>
+        <TextBlock Text="Расшифровка записи" HorizontalAlignment="Center" FontWeight="SemiBold" FontSize="22"/>
+        <TextBlock Text="Перетащите сюда MP3 или WAV" Margin="0,7,0,18" HorizontalAlignment="Center" Foreground="#566F82"/>
+        <Button Name="PickAudio" Content="Выбрать запись" Style="{StaticResource Action}" HorizontalAlignment="Center"/>
+       </StackPanel>
+      </Grid>
+     </DockPanel>
+    </Border>
+   </Grid>
+   <Border Grid.Column="1" Background="White" BorderBrush="#DDE6ED" BorderThickness="1,0,0,0" Padding="17,15,13,14">
+    <DockPanel>
+     <StackPanel DockPanel.Dock="Bottom">
+      <Separator/>
+      <Button Name="MaskAudio" Content="Обезличить текст" Style="{StaticResource Action}" Margin="0,0,0,6"/>
+      <CheckBox Name="AudioChecked" Content="Проверил текст для экспорта"/>
+      <Button Name="AudioSave" Background="#223F54" Foreground="White" Content="Сохранить TXT или DOCX" Margin="0,6,0,0" Padding="14,10"/>
+     </StackPanel>
+     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Margin="0,0,7,0">
+       <TextBlock Text="Обезличивание" FontSize="18" FontWeight="SemiBold"/>
+       <TextBlock Style="{StaticResource Help}" Margin="0,6,0,8" Text="Настройки относятся к тексту. Звук в оригинале останется без изменений."/>
+       <Expander Name="AudioOptions" Header="Категории данных" IsExpanded="True" Margin="0,0,0,6">
+        <StackPanel Name="AudioTypes" Margin="0,6,0,0"/>
+       </Expander>
+       <StackPanel Name="ChecksPanel">
+        <Separator/>
+        <TextBlock Name="AlertCount" FontWeight="SemiBold" Foreground="#86490D" FontSize="15" Margin="0,0,0,5"/>
+        <TextBlock Text="Нажмите на время. Проверьте подсказку по звуку и при необходимости исправьте расшифровку вручную." Style="{StaticResource Help}" Margin="0,0,0,8"/>
+        <StackPanel Name="AudioAlerts"/>
+       </StackPanel>
+      </StackPanel>
+     </ScrollViewer>
     </DockPanel>
    </Border>
   </Grid>

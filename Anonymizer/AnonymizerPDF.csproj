@@ -49,6 +49,13 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Desktop.cs" />
+    <Compile Include="Audio.cs" />
+    <EmbeddedResource Include="audio\speech.py">
+      <LogicalName>speech.py</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="audio\desktop_speech.py">
+      <LogicalName>desktop_speech.py</LogicalName>
+    </EmbeddedResource>
     <Compile Include="Review.cs" />
     <Compile Include="LocalEngine.cs" />
     <!-- The application loads raw XAML via XamlReader. Keep resource names identical to build.ps1. -->

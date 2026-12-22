@@ -106,14 +106,14 @@ def unchanged():
         raise Error("Оригинал изменён. Откройте его заново перед обработкой.")
 
 
-def prepare():
+def prepare(*, ocr=True):
     global detector, morphology
-    if detector is not None:
-        return
     if not (model / "model.safetensors").is_file():
         raise Error("Локальная модель RuBERT не найдена.")
-    if not all((tess / name).is_file() for name in ("rus.traineddata","eng.traineddata")):
+    if ocr and not all((tess / name).is_file() for name in ("rus.traineddata","eng.traineddata")):
         raise Error("Отсутствуют локальные языковые файлы для OCR.")
+    if detector is not None:
+        return
     progress("Загрузка RuBERT в память…")
     from pii_guard import Anonymizer
     from pii_guard.config import Config
@@ -459,6 +459,40 @@ def save(task):
         staged.unlink(missing_ok=True)
 
 
+def mask_text(job):
+    types = job["types"]
+    if not types or not set(types) <= set(DEFAULT_TYPES):
+        raise Error("Выберите категории данных для поиска.")
+    prepare(ocr=False)
+    text = job["text"]
+    # Keep original offsets. Timestamp labels must not become parts of phone numbers.
+    clean = re.sub(r"(?m)^\[\d{2,}:\d\d:\d\d\]", lambda m: " " * len(m[0]), text)
+    tokens = list(re.finditer(r"\S+", clean))
+    masks = set()
+    missed = 0
+    # Overlap so an entity can cross either a timestamp or a chunk boundary.
+    for start in range(0, len(tokens), 120):
+        progress("Поиск персональных данных в расшифровке…", start, len(tokens))
+        words = [(i, 0, i+1, 1, token[0], 0, 0)
+                 for i, token in enumerate(tokens[start:start+144], start)]
+        found, count = find_regions(words, detector, types, morphology=morphology)
+        missed += count
+        masks.update(rect[0] for rect in found)
+    output = []
+    cursor = 0
+    for i in sorted(masks):
+        token = tokens[i]
+        if i-1 not in masks or text[cursor:token.start()].strip() or "\n" in text[cursor:token.start()]:
+            output.extend((text[cursor:token.start()], "[СКРЫТО]"))
+        cursor = token.end()
+        if i+1 not in masks:
+            punctuation = re.search(r"[.,!?;:…]+$", token[0])
+            if punctuation:
+                output.append(punctuation[0])
+    output.append(text[cursor:])
+    return dict(text="".join(output), count=len(masks), missed=missed)
+
+
 def run():
     for line in sys.stdin.buffer:
         job = json.loads(line)
@@ -466,7 +500,9 @@ def run():
             continue
         try:
             op = job["op"]
-            if op=="open":
+            if op=="text":
+                result = mask_text(job)
+            elif op=="open":
                 result = load(job["path"])
             else:
                 unchanged()

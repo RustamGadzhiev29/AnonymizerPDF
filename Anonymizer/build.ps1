@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 Push-Location -LiteralPath $PSScriptRoot
 try {
 $net = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
-$flags = @('/nologo','/win32icon:App.ico','/optimize+','/platform:x64','/codepage:65001','/r:System.Core.dll','/r:System.Web.Extensions.dll','/r:System.Xaml.dll')
+$flags = @('/nologo','/win32icon:App.ico','/optimize+','/platform:x64','/codepage:65001','/resource:audio\speech.py,speech.py','/resource:audio\desktop_speech.py,desktop_speech.py','/r:System.Xml.dll','/r:System.Core.dll','/r:System.Web.Extensions.dll','/r:System.Xaml.dll')
 foreach ($dll in 'PresentationFramework','PresentationCore','WindowsBase') {
     $flags += "/r:$net\WPF\$dll.dll"
 }
@@ -13,9 +13,8 @@ if ($Test) {
 } else {
     $flags += @('/target:winexe','/out:..\outputs\AnonymizerPDF.exe')
 }
-& "$net\csc.exe" $flags Desktop.cs Review.cs LocalEngine.cs
+& "$net\csc.exe" $flags Desktop.cs Audio.cs Review.cs LocalEngine.cs
 if ($LASTEXITCODE -ne 0) {throw "Compiler returned $LASTEXITCODE"}
 
 
 } finally { Pop-Location }
-

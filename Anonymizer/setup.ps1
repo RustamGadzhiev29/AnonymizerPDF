@@ -28,9 +28,13 @@ Copy-Item -LiteralPath "$root\CHANGELOG.md" -Destination $out
 foreach ($file in 'build.ps1','AnonymizerPDF.sln','README.md','CHANGELOG.md') {
     Copy-Item -LiteralPath "$root\$file" -Destination $src
 }
-foreach ($file in 'AnonymizerPDF.csproj','App.ico','Main.xaml','Desktop.cs','Review.cs','LocalEngine.cs',
+foreach ($file in 'AnonymizerPDF.csproj','App.ico','Main.xaml','Desktop.cs','Audio.cs','Review.cs','LocalEngine.cs',
                   'core.py','worker.py','build.ps1','Setup.iss','setup.ps1','runtime.py','guide.py','README.md') {
     Copy-Item -LiteralPath "$PSScriptRoot\$file" -Destination "$src\Anonymizer"
+}
+New-Item -ItemType Directory -Path "$src\Anonymizer\audio" | Out-Null
+foreach ($file in 'speech.py','desktop_speech.py','Install.ps1','install_models.py','requirements.lock','models.lock.json','README.md') {
+    Copy-Item -LiteralPath "$PSScriptRoot\audio\$file" -Destination "$src\Anonymizer\audio"
 }
 & $DocsPython -B -X utf8 "$PSScriptRoot\guide.py" $version "$out\Инструкция.pdf"
 if ($LASTEXITCODE) { throw 'Ошибка создания инструкции. Для неё требуется ReportLab.' }
