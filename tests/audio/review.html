@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="ru" translate="no"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; media-src 'self' file: blob:; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Анонимайзер PDF · Сверка аудио</title>
+<style>
+:root{color-scheme:light;--ink:#142f41;--muted:#456173;--green:#006a60;--line:#d6e3e7;--white:#fff}
+*{box-sizing:border-box}body{margin:0;background:#eff4f6;color:var(--ink);font:15px/1.5 "Segoe UI",Arial,sans-serif}
+main{margin:auto;max-width:1410px;padding:22px 3vw 40px}h1,h2,p{margin:0 0 8px}h1{font-size:28px;letter-spacing:-.5px}h2{font-size:18px}
+header{background:#112b3e;color:white;padding:22px 25px;border-radius:14px}header p{color:#d9e7ee}header small{color:#75e1c6;letter-spacing:1px;font-weight:700}
+.caution{color:#794409;background:#fff1d4;padding:10px 18px;margin:12px 0;border-radius:9px}
+button,select,input,textarea{font:inherit;color:inherit}button,select{border:1px solid #bfd1d8;border-radius:8px;background:white;font-weight:600;padding:7px 12px;cursor:pointer}
+button:hover,select:hover{border-color:var(--green);background:#ecf8f7}button:disabled{opacity:.45;cursor:unset}button[aria-pressed=true],.primary{background:var(--green);color:white;border-color:var(--green)}.primary:hover{background:#07534c}
+nav,.row{display:flex;gap:9px;flex-wrap:wrap;align-items:center}nav{margin:17px 0 10px}
+#file{overflow-wrap:anywhere}#file,.caption{color:var(--muted);font-size:14px}.players{display:flex;align-items:center;gap:15px;flex-wrap:wrap}
+audio{width:100%;flex:1;min-width:240px;height:42px}.toolbar{position:sticky;top:0;z-index:1;background:#eff4f6;padding:7px 0 12px;border-bottom:1px solid #cfdee4}
+.panel{margin:15px 0;background:white;border:1px solid var(--line);padding:16px 20px;border-radius:12px}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.col{min-width:0;overflow-wrap:anywhere}
+.metrics>.col{background:#e8f5f1;padding:10px 14px;border-radius:9px}.metrics strong{font-size:21px;display:block}
+summary{cursor:pointer;font-weight:600}details p{margin:8px 0}.text{white-space:pre-wrap;margin:4px 0;line-height:1.6}
+.tag{display:inline-block;font-weight:600;font-size:13px;padding:4px 9px;border-radius:6px;color:var(--green);background:#e7f5f1}
+.bad{color:#874511;background:#fff1d4}.block.playing{outline:2px solid #009584}.block .three{margin-top:12px}.block .col{padding:0 10px 0 0}
+.block .col+.col{border-left:1px solid var(--line);padding-left:15px}.name{font-weight:700;color:#255b6b}.count{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--muted)}
+textarea{display:block;margin:12px 0;padding:12px;width:100%;min-height:78px;border:1px solid #a9bec7;border-radius:8px}
+#warning{color:#9a4000}#pager{justify-content:center}input{max-width:100%}#totals{font-weight:600;color:var(--green)}#agree{margin-top:12px}
+@media(max-width:760px){.three{grid-template-columns:1fr}.block .col+.col{border:0;padding:5px 0}.toolbar{position:static}nav button{flex:1}.panel{padding:14px}h1{font-size:23px}.count{margin:0}}
+</style></head>
+<body><main>
+<header><small>АНОНИМАЙЗЕР PDF &nbsp; / &nbsp; ЛОКАЛЬНАЯ ПРОВЕРКА</small>
+<h1>Сверка расшифровок</h1>
+<p>Выберите запись, прослушайте отрывок и сравните три варианта. По таймкоду откроется нужное место в оригинале.</p></header>
+<div class="caution"><b>Текст содержит исходные данные.</b> Храните этот отчёт на компьютере. Перед передачей в сетевой ИИ нужно отдельно обезличить и проверить текст.</div>
+<details class="panel" open><summary id="summary">Итоги по записям</summary>
+<div class="three metrics" id="overall" style="margin-top:12px"></div><p class="caption" id="notice"></p></details>
+<nav id="tabs"></nav><p id="file"></p>
+<section class="panel"><h2>Скорость на выбранной записи</h2><div class="three metrics" id="metrics"></div>
+<p id="against" style="margin-top:12px"></p><p id="agree"></p><details><summary>Как читать сравнение</summary>
+<p>Время включает декодирование MP3 и распознавание с таймкодами на процессоре. Загрузка модели в память измерялась отдельно.</p>
+<p>Расхождение — число вставок, пропусков и замен слов при переходе от одного варианта к другому, делённое на длину более длинного варианта. Регистр, пунктуация и различие «е» и «ё» не учитываются. Одинаковый текст у всех моделей тоже может быть неверным.</p>
+<p>Для сравнения с TXT сумма замен, пропусков и вставок разделена на число слов в прежней автоматической расшифровке. Итог по всем записям рассчитан по суммарному числу слов. Заголовки и таймкоды исключены. Строки TXT показываются полностью, если они пересекают время отрывка, поэтому некоторые видны в двух соседних блоках. При подсчёте по записи каждая строка учитывается один раз.</p>
+<p>Запись разбита примерно по 20 секунд. Указано максимальное расхождение трёх пар. Порог 35% выбран для первичного отбора. Различия на границах отрывков могут быть вызваны сдвигом таймкодов.</p>
+<p>Длинный повтор отмечен, если в одном отрывке одно слово или фраза до 20 слов повторяются подряд хотя бы три раза и занимают от 12 слов. По метке можно найти возможное зацикливание модели.</p>
+<p>Для расчёта WER впишите дословный текст речи в поле под отрывком. Слова за границами отрывка могут влиять на оценку. Черновики эталона хранятся только в памяти открытой вкладки.</p></details></section>
+<div class="toolbar">
+<div class="players"><audio id="audio" controls preload="none"></audio><button id="again">Повторить отрывок</button></div>
+<div id="warning"></div>
+<div class="row" style="margin-top:10px">
+<select id="filter" aria-label="Фильтр отрывков"><option value="all">Все отрывки</option><option value="gap">Расхождение от 35%</option><option value="missing">Есть пустой вариант</option><option value="neg">Разница в «не» или «нет»</option><option value="repeat">Длинные повторы</option><option value="digits">Разные числа в цифрах</option></select>
+<button id="sort" aria-pressed="false">Сначала спорные</button>
+<span id="count" class="count"></span></div>
+</div>
+<details class="panel"><summary>Если оригинал не воспроизводится</summary><p>Откройте отчёт в браузере на этом ПК. Если вы переместили оригинал, выберите соответствующий MP3 вручную.</p>
+<input type="file" id="pick" accept=".mp3,audio/mpeg"></details>
+<div id="totals"></div><section id="cards"></section><nav id="pager"></nav>
+</main><script>
+'use strict';
+const recordings=/*DATA*/[];
+const names=['Large-v3 Turbo','Small','Medium'], $=id=>document.getElementById(id), audio=$('audio');
+const el=(tag,text='',cls='')=>{const elem=document.createElement(tag);elem.textContent=text;elem.className=cls;return elem};
+const button=(txt,fn,cls='')=>{const b=el('button',txt,cls);b.onclick=fn;return b};
+const clock=s=>[Math.floor(s/3600),Math.floor(s/60)%60,Math.floor(s)%60].map(x=>String(x).padStart(2,'0')).join(':');
+const norm=s=>s.toLowerCase().replaceAll('ё','е').match(/[а-яa-z0-9]+/g)||[];
+function edits(a,b){let prev=Array.from({length:b.length+1},(_,i)=>i);for(const w of a){let row=[prev[0]+1];for(let j=1;j<=b.length;j++)row.push(Math.min(prev[j]+1,row[j-1]+1,prev[j-1]+Number(w!==b[j-1])));prev=row}return prev[b.length]}
+let current,page=0,sort=false,selected=null,limit=null,url=null;
+const references=new Map(),perPage=12;
+function stop(){audio.pause();limit=null}
+function play(row){
+  selected=row;limit=row.end;
+  audio.currentTime=row.start;
+  for(const card of document.querySelectorAll('.block'))card.classList.toggle('playing',+card.dataset.time===row.start);
+  audio.play().catch(()=>{$('warning').textContent='Не удалось открыть MP3. Выберите исходный файл вручную.'});
+}
+audio.ontimeupdate=()=>{if(limit!==null&&audio.currentTime>=limit)stop()};
+audio.onloadedmetadata=()=>{$('warning').textContent=Math.abs(audio.duration-current.duration)>2?'Проверьте файл. Длительность не совпадает.':''};
+audio.onerror=()=>{$('warning').textContent='Браузер не открыл оригинал. Выберите локальный MP3 ниже.'};
+$('again').onclick=()=>{if(selected)play(selected)};
+function setSource(src){stop();if(url)URL.revokeObjectURL(url);url=src.startsWith('blob:')?src:null;audio.src=src;$('warning').textContent=''}
+$('pick').onchange=()=>{let f=$('pick').files[0];if(f)setSource(URL.createObjectURL(f))};
+const negative=row=>new Set(row.texts.map(s=>norm(s).filter(w=>['не','нет'].includes(w)).join(' '))).size>1;
+const digits=row=>new Set(row.texts.map(s=>(s.match(/[0-9]+/g)||[]).join(' '))).size>1;
+function overview(){
+  const sum=fn=>recordings.reduce((s,r)=>s+fn(r),0);
+  const duration=sum(r=>r.duration),words=sum(r=>r.refcount||0);
+  $('summary').textContent='Всего записей '+recordings.length+'   ·   Длительность '+clock(Math.round(duration));
+  $('overall').replaceChildren(...names.map((name,i)=>{
+    const t=sum(r=>r.times[i]),cell=el('div','','col');
+    cell.append(el('b',name),el('strong',clock(Math.round(t))),
+      el('span',(duration/t).toFixed(2)+'× скорости записи','caption'));
+    if(words)cell.append(el('div','Расхождение с TXT  '+(100*sum(r=>r.changes[i])/words).toFixed(1)+'%','caption'));
+    return cell;
+  }));
+  $('notice').textContent=words?'Прежние TXT созданы автоматически. Сходство с ними не измеряет точность. Всего слов в TXT '+words+'.':'Для оценки точности нужен выверенный текст.';
+}
+function totals(){
+  const scores=[0,0,0];let n=0,words=0;
+  for(const row of current.rows){
+    const ref=norm(references.get(row)||'');if(!ref.length)continue;
+    n++;words+=ref.length;
+    row.texts.forEach((s,j)=>scores[j]+=edits(ref,norm(s)));
+  }
+  $('totals').textContent=n?'WER по введённым отрывкам ('+n+', слов '+words+')  ·  '+scores.map((x,j)=>names[j]+' '+(100*x/words).toFixed(1)+'%').join('   ·   '):'';
+}
+function draw(){
+  const mode=$('filter').value;
+  let rows=current.rows.filter(r=>mode==='gap'?r.gap>=35:mode==='missing'?r.missing:mode==='neg'?negative(r):mode==='digits'?digits(r):mode==='repeat'?r.repeats.some(Boolean):true);
+  if(sort)rows.sort((a,b)=>b.gap-a.gap||a.start-b.start);
+  const total=Math.max(1,Math.ceil(rows.length/perPage));page=Math.min(page,total-1);
+  $('count').textContent='Отрывков '+rows.length+' из '+current.rows.length;
+  const cards=$('cards');cards.replaceChildren();
+  if(!rows.length)cards.append(el('p','Нет отрывков по выбранному фильтру.','panel'));
+  for(const row of rows.slice(page*perPage,(page+1)*perPage)){
+    const card=el('article','','panel block'+(selected===row?' playing':''));
+    card.dataset.time=row.start;
+    const head=el('div','','row');
+    head.append(button('▶  '+clock(row.start)+' – '+clock(row.end),()=>play(row),'primary'),
+      el('span','Расхождение '+row.gap+'%','tag'+(row.gap>=35?' bad':'')));
+    if(row.missing)head.append(el('span','Есть пустой вариант','tag bad'));
+    if(negative(row))head.append(el('span','Сверить отрицание','tag bad'));
+    if(digits(row))head.append(el('span','Сверить числа','tag bad'));
+    const cols=el('div','','three');
+    row.texts.forEach((s,i)=>{
+      const col=el('div','','col');
+      col.append(el('div',names[i],'name'));
+      if(row.repeats[i])col.append(el('span','Повтор подряд · '+row.repeats[i]+' слов','tag bad'));
+      col.append(el('div',s||'Нет текста','text'));cols.append(col);
+    });
+    const edit=el('details');edit.style.marginTop='14px';
+    const input=el('textarea');
+    input.placeholder='Запишите речь дословно, без указания времени и говорящих. Введённый текст исчезнет при закрытии вкладки.';
+    input.spellcheck=false;input.maxLength=2500;input.autocomplete='off';
+    input.value=references.get(row)||'';
+    const score=el('div','','caption');
+    const update=()=>{
+      references.set(row,input.value);const ref=norm(input.value);
+      score.textContent=ref.length?'WER  ·  '+row.texts.map((s,i)=>names[i]+' '+(100*edits(ref,norm(s))/ref.length).toFixed(1)+'%').join('   ·   '):'Введите эталон для оценки ошибок.';
+      totals();
+    };
+    input.oninput=update;
+    edit.append(el('summary','Ввести эталон и сравнить ошибки'),input,score);
+    if(input.value)update();
+    card.append(head,cols);
+    if(row.reference){
+      const ref=el('details');ref.style.marginTop='14px';
+      ref.append(el('summary','Сверить с прежней автоматической расшифровкой'));
+      for(const [start,end,text] of row.reference)ref.append(el('p',start+' – '+end+'  '+text,'text'));
+      if(!row.reference.length)ref.append(el('p','В указанном интервале нет строк.'));
+      card.append(ref);
+    }
+    card.append(edit);cards.append(card);
+  }
+  const pager=$('pager'), move=n=>{stop();page=n;draw();$('cards').scrollIntoView();window.scrollBy(0,-160)};
+  pager.replaceChildren();
+  if(total>1){
+    const prev=button('Назад',()=>move(page-1)),next=button('Далее',()=>move(page+1));
+    prev.disabled=!page;next.disabled=page===total-1;
+    pager.append(prev,el('span',(page+1)+' / '+total),next);
+  }
+  totals();
+}
+function choose(rec){
+  current=rec;page=0;selected=rec.rows[0];$('pick').value='';
+  $('filter').value='all';setSource(rec.source);
+  for(const [i,t] of Array.from($('tabs').children).entries())t.setAttribute('aria-pressed',String(recordings[i]===rec));
+  $('file').textContent=rec.name+'   ·   '+clock(rec.duration);
+  $('metrics').replaceChildren(...names.map((name,i)=>{
+    const cell=el('div','','col');cell.append(el('b',name),el('strong',clock(Math.round(rec.times[i]))),
+      el('span',rec.sizes[i]+' слов   ·   '+(rec.duration/rec.times[i]).toFixed(2)+'× скорости записи','caption'));
+    if(rec.refcount)cell.append(el('div','Расхождение с TXT  '+(100*rec.changes[i]/rec.refcount).toFixed(1)+'%','caption'));
+    return cell;
+  }));
+  $('against').textContent=rec.refcount?'В прежней расшифровке этой записи '+rec.refcount+' слов.':'';
+  $('agree').textContent='Расхождение по словам  ·  '+['Turbo и Small','Turbo и Medium','Small и Medium'].map((p,j)=>p+' '+(rec.pairs[j]===null?'—':rec.pairs[j]+'%')).join('    ·    ');
+  draw();
+}
+$('filter').onchange=()=>{page=0;draw()};
+$('sort').onclick=()=>{sort=!sort;page=0;$('sort').setAttribute('aria-pressed',String(sort));draw()};
+recordings.forEach(r=>$('tabs').append(button('Запись '+r.index+'  ·  '+clock(r.duration),()=>choose(r))));
+if(recordings.length){overview();choose(recordings[0])}
+</script></body></html>
