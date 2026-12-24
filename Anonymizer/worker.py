@@ -1,10 +1,11 @@
-"""Private line protocol over inherited pipes. The launcher prepends core.py."""
+"""Private line protocol. The launcher prepends core.py and the transcript helpers."""
 import sys
 import os
 import json
 import msvcrt
 import base64
 import math
+from io import BytesIO
 import tempfile
 import ctypes
 import multiprocessing as mp
@@ -59,15 +60,20 @@ def progress(message, done=0, total=0):
     emit("progress", message=message, done=done, total=total)
 
 
-def local(value):
+IMAGE_INPUT = {".jpg": "JPEG", ".jpeg": "JPEG", ".jfif": "JPEG", ".png": "PNG",
+               ".bmp": "BMP", ".gif": "GIF", ".webp": "WEBP", ".tiff": "TIFF", ".tif": "TIFF"}
+IMAGE_OUTPUT = {ext: fmt for ext, fmt in IMAGE_INPUT.items() if ext not in (".gif", ".jfif")}
+
+
+def local(value, formats):
     p = Path(value)
     for resolved in (False, True):
         if resolved:
             p = p.resolve()
         if not p.is_absolute() or len(p.drive) != 2 or ctypes.windll.kernel32.GetDriveTypeW(p.anchor) not in (2,3,6):
-            raise Error("Выберите PDF на локальном диске или флешке.")
-        if p.suffix.lower() != ".pdf" or ":" in str(p)[2:]:
-            raise Error("Укажите файл с расширением .pdf.")
+            raise Error("Выберите файл на локальном диске или флешке.")
+        if p.suffix.lower() not in formats or ":" in str(p)[2:]:
+            raise Error("Выберите поддерживаемый формат файла.")
     return p
 
 
@@ -76,11 +82,55 @@ def fingerprint(path):
     return st.st_ino, st.st_size, st.st_mtime_ns
 
 
+def image_document(path):
+    """Use the same geometry for preview, OCR and masks. Keep only visible RGB pixels."""
+    try:
+        from PIL import Image, ImageOps
+    except ImportError:
+        raise Error("Для изображений нужен Pillow. Обновите локальные компоненты программы.")
+    result = fitz.open()
+    try:
+        with Image.open(path, formats=[IMAGE_INPUT[path.suffix.lower()]]) as src:
+            if src.format != "TIFF" and getattr(src, "is_animated", False):
+                raise Error("Анимация не поддерживается. Выберите отдельный кадр.")
+            total = 0
+            for number in range(501):
+                check()
+                try:
+                    src.seek(number)
+                except EOFError:
+                    break
+                pixels = src.width * src.height
+                total += pixels
+                if pixels > 55_000_000 or max(src.size) > 48000 or total > 200_000_000 or number >= 500:
+                    raise Error("Слишком большое изображение. Уменьшите его или разделите TIFF на части.")
+                with ImageOps.exif_transpose(src) as frame:
+                    if frame.has_transparency_data:
+                        rgba = frame.convert("RGBA")
+                        rgb = Image.new("RGB", frame.size, "white")
+                        rgb.paste(rgba, mask=rgba.getchannel("A"))
+                        rgba.close()
+                    else:
+                        rgb = frame.convert("RGB")
+                    with rgb, BytesIO() as buf:
+                        rgb.info.clear()
+                        rgb.save(buf, format="PNG", compress_level=1)
+                        dpi = 150 if max(rgb.size) < 1600 else DPI
+                        page = result.new_page(width=rgb.width*72/dpi, height=rgb.height*72/dpi)
+                        page.insert_image(page.rect, stream=buf, keep_proportion=False)
+        return result
+    except Exception as exc:
+        result.close()
+        if isinstance(exc, Error):
+            raise
+        raise Error("Не удалось прочитать изображение. Проверьте формат, размер и целостность файла.") from exc
+
+
 def load(value):
     global doc, source, stamp
-    path = local(value)
+    path = local(value, {".pdf", *IMAGE_INPUT})
     before = fingerprint(path)
-    new = fitz.open(path)
+    new = fitz.open(path) if path.suffix.lower() == ".pdf" else image_document(path)
     try:
         if not new.is_pdf or new.needs_pass or not len(new):
             raise Error("Нужен читаемый PDF без пароля с хотя бы одной страницей.")
@@ -92,6 +142,8 @@ def load(value):
                 raise Error(f"Страница {page.number+1} слишком велика или имеет неверный формат.")
             if page.first_widget:
                 raise Error("PDF содержит поля формы. Сначала создайте печатную копию с заполненными полями.")
+        if fingerprint(path) != before:
+            raise Error("Файл изменён во время чтения. Откройте его заново.")
     except Exception:
         new.close()
         raise
@@ -227,17 +279,45 @@ def preview(task):
     return dict(image=base64.b64encode(bitmap.tobytes("png")).decode("ascii"))
 
 
+def mask_rectangles(data, width, height):
+    for left,top,right,bottom in data["boxes"]:
+        if not (0 <= left < right <= 1 and 0 <= top < bottom <= 1):
+            raise Error("Маска за пределами страницы. Проверьте выделение.")
+        yield (math.floor(left*width), math.floor(top*height), math.ceil(right*width), math.ceil(bottom*height))
+
+
 def masked_page(page, data):
     angle = data["angle"]
     if angle not in RIGHT_ANGLES:
         raise Error("Ошибка поворота страницы.")
     pix,_ = render(page, DPI, angle)
-    for left,top,right,bottom in data["boxes"]:
-        if not (0 <= left < right <= 1 and 0 <= top < bottom <= 1):
-            raise Error("Маска за пределами страницы. Проверьте выделение.")
-        pix.set_rect(fitz.IRect(math.floor(left*pix.width), math.floor(top*pix.height),
-                                math.ceil(right*pix.width), math.ceil(bottom*pix.height)), (0,0,0))
+    for rect in mask_rectangles(data, pix.width, pix.height):
+        pix.set_rect(fitz.IRect(*rect), (0,0,0))
     return compact_colors(pix)
+
+
+def save_picture(staged, fmt, data):
+    from PIL import Image, ImageDraw
+    angle = data["angle"]
+    if angle not in RIGHT_ANGLES:
+        raise Error("Ошибка поворота изображения.")
+    # Recover the normalized pixels at their native resolution, before OCR resampling.
+    xref = doc[0].get_images()[0][0]
+    with Image.open(BytesIO(doc.extract_image(xref)["image"])) as original:
+        with original.convert("RGB").rotate(-angle, expand=True) as picture:
+            picture.info.clear()
+            draw = ImageDraw.Draw(picture)
+            for x0,y0,x1,y1 in mask_rectangles(data, *picture.size):
+                draw.rectangle((x0,y0,x1-1,y1-1), fill="black")
+            size = picture.size
+            check()
+            options = {"JPEG": dict(quality=95, subsampling=0), "WEBP": dict(lossless=True),
+                       "TIFF": dict(compression="tiff_deflate")}
+            picture.save(staged, format=fmt, **options.get(fmt, {}))
+    with Image.open(staged, formats=[fmt]) as test:
+        test.load()
+        if test.size != size or getattr(test, "n_frames", 1) != 1 or test.info.get("exif"):
+            raise Error("Не удалось проверить изображение. Копия не сохранена.")
 
 
 def write_image(out, page, angle, image, gray):
@@ -316,7 +396,7 @@ def page_workers(*, exporting=False):
     # interpreters from the same bytes; no temporary scripts or OCR files.
     workers = {}
     memory = (ctypes.c_ulonglong * 8)(64)
-    if "engine_source" in globals() and ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(memory)):
+    if source.suffix.lower() == ".pdf" and "engine_source" in globals() and ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(memory)):
         pixels = math.ceil(max(p.rect.get_area() for p in doc) * (DPI / 72)**2)
         count = worker_limit(len(doc), os.cpu_count() or 1, memory[2] >> 20, pixels, exporting)
     else:
@@ -422,7 +502,8 @@ def encoded_pages(pages, dpi, quality, cache, workers, next_quality):
 
 
 def save(task):
-    target = local(task["path"])
+    single_picture = source.suffix.lower() in IMAGE_INPUT and len(doc) == 1
+    target = local(task["path"], {".pdf", *IMAGE_OUTPUT} if single_picture else {".pdf"})
     if target == source or target.exists():
         raise Error("Выберите новое имя. Перезапись файлов отключена.")
     pages = task["pages"]
@@ -433,6 +514,14 @@ def save(task):
     with tempfile.NamedTemporaryFile(dir=target.parent, prefix="anon_",suffix=".tmp",delete=False) as tmp:
         staged = Path(tmp.name)
     try:
+        fmt = IMAGE_OUTPUT.get(target.suffix.lower())
+        if fmt:
+            save_picture(staged, fmt, pages[0])
+            unchanged()
+            check()
+            size = staged.stat().st_size
+            staged.rename(target)
+            return dict(size=size)
         with page_workers(exporting=True) as workers:
             for attempt, (dpi,quality) in enumerate(options):
                 next_quality = None
@@ -459,38 +548,66 @@ def save(task):
         staged.unlink(missing_ok=True)
 
 
-def mask_text(job):
-    types = job["types"]
-    if not types or not set(types) <= set(DEFAULT_TYPES):
-        raise Error("Выберите категории данных для поиска.")
-    prepare(ocr=False)
-    text = job["text"]
-    # Keep original offsets. Timestamp labels must not become parts of phone numbers.
-    clean = re.sub(r"(?m)^\[\d{2,}:\d\d:\d\d\]", lambda m: " " * len(m[0]), text)
-    tokens = list(re.finditer(r"\S+", clean))
-    masks = set()
-    missed = 0
+def transcript_windows(tokens):
     # Overlap so an entity can cross either a timestamp or a chunk boundary.
     for start in range(0, len(tokens), 120):
-        progress("Поиск персональных данных в расшифровке…", start, len(tokens))
-        words = [(i, 0, i+1, 1, token[0], 0, 0)
-                 for i, token in enumerate(tokens[start:start+144], start)]
-        found, count = find_regions(words, detector, types, morphology=morphology)
+        yield start, [(i, 0, i+1, 1, token[0], 0, 0)
+                      for i, token in enumerate(tokens[start:start+144], start)]
+
+
+def mask_text(job):
+    types = job["types"]
+    if not types or not set(types) <= set(DEFAULT_TYPES) | {"BIRTH_DATE"}:
+        raise Error("Выберите категории данных для поиска.")
+    model_types = [kind for kind in types if kind != "BIRTH_DATE"]
+    if model_types:
+        prepare(ocr=False)
+    text = job["text"]
+    tokens = transcript_tokens(text)
+    masks = set()
+    people = set()
+    places = set()
+    missed = 0
+    for start, words in transcript_windows(tokens if model_types else []):
+        progress("Поиск персональных данных в тексте…", start, len(tokens))
+        kinds = {}
+        found, count = find_regions(words, detector, model_types, kinds=kinds, morphology=morphology)
         missed += count
         masks.update(rect[0] for rect in found)
-    output = []
-    cursor = 0
-    for i in sorted(masks):
-        token = tokens[i]
-        if i-1 not in masks or text[cursor:token.start()].strip() or "\n" in text[cursor:token.start()]:
-            output.extend((text[cursor:token.start()], "[СКРЫТО]"))
-        cursor = token.end()
-        if i+1 not in masks:
-            punctuation = re.search(r"[.,!?;:…]+$", token[0])
-            if punctuation:
-                output.append(punctuation[0])
-    output.append(text[cursor:])
-    return dict(text="".join(output), count=len(masks), missed=missed)
+        if "PERSON" in types:
+            people.update(rect[0] for rect, kind in kinds.items() if kind == "PERSON")
+            places.update(rect[0] for rect in place_regions(words))
+            places.update(rect[0] for rect, kind in kinds.items() if kind == "LOCATION")
+    masks.update(extra_masks(tokens, types, people, places, morphology))
+    return dict(text=masked_transcript(text, tokens, masks), count=len(masks), missed=missed)
+
+
+def review_text(job):
+    types = job["types"]
+    if not {"PERSON", "LOCATION"}.intersection(types):
+        return dict(candidates=[])
+    progress("Повторная проверка имён и мест с помощью spaCy…")
+    try:
+        import ru_core_news_sm
+        nlp = ru_core_news_sm.load(exclude=["parser", "lemmatizer", "morphologizer",
+                                             "attribute_ruler", "senter"])
+        if not nlp.has_pipe("ner"):
+            raise ImportError()
+    except (ImportError, OSError):
+        raise Error("Для проверки нужна локальная модель spaCy ru_core_news_sm в среде поиска данных.")
+    text = job["text"]
+    protected = []
+    if "LOCATION" not in types:
+        # Keep the same street and institution exceptions as the first pass.
+        tokens = transcript_tokens(text)
+        indices = set()
+        for _, words in transcript_windows(tokens):
+            indices.update(rect[0] for rect in place_regions(words))
+        protected = [tokens[i].span() for i in sorted(indices)]
+    # Copy-only checks run in a fresh worker without loading the primary NER.
+    from pymorphy3 import MorphAnalyzer
+    return dict(candidates=review_candidates(text, types, nlp, protected=protected, on_chunk=check,
+                                             morphology=morphology or MorphAnalyzer()))
 
 
 def run():
@@ -502,6 +619,8 @@ def run():
             op = job["op"]
             if op=="text":
                 result = mask_text(job)
+            elif op=="review_text":
+                result = review_text(job)
             elif op=="open":
                 result = load(job["path"])
             else:

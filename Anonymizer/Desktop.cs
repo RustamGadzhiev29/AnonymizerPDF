@@ -14,9 +14,9 @@ using Box = System.Windows.Shapes.Rectangle;
 using System.Reflection;
 
 [assembly: AssemblyTitle("Анонимайзер PDF")]
-[assembly: AssemblyVersion("0.2.0.0")]
-[assembly: AssemblyFileVersion("0.2.0.0")]
-[assembly: AssemblyInformationalVersion("0.2.0-beta")]
+[assembly: AssemblyVersion("0.3.0.0")]
+[assembly: AssemblyFileVersion("0.3.0.0")]
+[assembly: AssemblyInformationalVersion("0.3.0-beta")]
 [assembly: AssemblyProduct("Анонимайзер PDF")]
 
 partial class Desktop {
@@ -36,6 +36,15 @@ partial class Desktop {
     ScrollViewer view;
     TextBox pageNo;
     string file;
+    const string Pictures="*.jpg;*.jpeg;*.jfif;*.png;*.bmp;*.webp;*.tif;*.tiff;*.gif";
+    const string TextFiles="*.txt;*.md;*.log;*.docx";
+    const string TextFilter="Текст и Word|"+TextFiles;
+    const string FileFilter="Все поддерживаемые файлы|*.pdf;"+Pictures+";"+TextFiles+";*.mp3;*.wav"+
+        "|PDF и изображения|*.pdf;"+Pictures+"|Изображения|"+Pictures+"|"+TextFilter+"|Аудиозаписи|*.mp3;*.wav";
+    static bool MatchesFormat(string path,string formats) {
+        return formats.Split(';').Contains("*"+Path.GetExtension(path),StringComparer.OrdinalIgnoreCase);
+    }
+    bool Picture {get{return file!=null && MatchesFormat(file,Pictures);}}
     int index;
     double zoom=1;
     bool busy,dirty,original,analyzed;
@@ -84,7 +93,9 @@ partial class Desktop {
         Visible("SettingsTitle",pages==null);
         Btn("Reveal").Content=original?"К маскам":"Оригинал";
         Btn("Save").IsEnabled=ready && Total>0 && !original;
-        Label("CapHelp").Text=Tick("Cap")?"При сжатии разрешение копии может снизиться до 150 dpi.":"Копия в 300 dpi может оказаться больше оригинала.";
+        Visible("Cap",!Picture);
+        Label("CapHelp").Text=Picture?"Поиск работает по тексту. Лица, подписи и QR-коды закройте вручную.":
+            Tick("Cap")?"При сжатии разрешение копии может снизиться до 150 dpi.":"Копия в 300 dpi может оказаться больше оригинала.";
         if(pages==null)return;
         Btn("Reviewed").Content=State.Reviewed?"✓  Проверена":"Отметить";
         Btn("Reviewed").Background=State.Reviewed?Pale:Brushes.White;
@@ -146,9 +157,11 @@ partial class Desktop {
         });
     }
     async Task OpenInput(string path) {
+        if(busy)return;
         if(IsAudio(path)){OpenAudio(path);return;}
-        if(!String.Equals(Path.GetExtension(path),".pdf",StringComparison.OrdinalIgnoreCase)) {
-            Status("Поддерживаются PDF, MP3 и WAV.",true);return;
+        if(MatchesFormat(path,TextFiles)){await OpenText(path);return;}
+        if(!MatchesFormat(path,"*.pdf;"+Pictures)) {
+            Status("Выберите PDF, изображение, TXT, MD, LOG, DOCX, MP3 или WAV.",true);return;
         }
         SwitchMode(false);
         await OpenFile(path);
@@ -156,6 +169,7 @@ partial class Desktop {
     async Task OpenFile(string path) {
         if(busy || !Discard())return;
         await Run("Открываю документ…",async ()=>{
+            path=LocalPath(path);
             await engine.Start();
             var data=await engine.Ask(new{op="open",path});
             file=path;
@@ -169,19 +183,21 @@ partial class Desktop {
             RebuildResults();
             CreateTiles();
             Label("FileName").Text=Path.GetFileName(path);
+            Label("FileKind").Text=Path.GetExtension(path).Substring(1).ToUpperInvariant();
             Label("FileName").ToolTip=path;
             Label("FileSize").Text=Size(data.size);
             Visible("Empty",false);
             Visible("Editor",true);
             win.UpdateLayout();
             await Refresh();
-            Status("Нажмите «Найти данные» для проверки всего PDF или выделите области вручную.");
+            Status(Picture && pages.Length>1?"Все страницы TIFF будут сохранены в PDF. Проверьте каждую страницу.":
+                "Нажмите «Найти данные» или выделите области вручную.");
         });
     }
     async void Choose() {
         if(busy)return;
-        var dialog = new OpenFileDialog {Filter="Документы PDF|*.pdf",Title="Выберите PDF на компьютере",Multiselect=false,CheckFileExists=true};
-        if(dialog.ShowDialog(win)==true) await OpenFile(dialog.FileName);
+        var dialog = new OpenFileDialog {Filter=FileFilter,Title="Выберите файл на компьютере",Multiselect=false,CheckFileExists=true};
+        if(dialog.ShowDialog(win)==true) await OpenInput(dialog.FileName);
     }
     async Task Refresh() {
         selected=null;
@@ -246,17 +262,22 @@ partial class Desktop {
         if(review.Any(p=>p.Removed))message+="Есть удалённые вручную маски. Проверьте открытые данные.\n";
         if(review.Any(p=>p.Uncovered))message+="Изменённые маски могут оставлять часть данных открытой.\n";
         if(warnings>0) message+="Страниц для особой проверки — "+warnings+".\n\n";
-        if(!Confirm(message+"Проверены все страницы? Копия будет состоять из изображений без текстового слоя, комментариев и вложений. Удалить маски из готовой копии будет нельзя.\n\nСохранить копию?"))return;
-        var dialog=new SaveFileDialog { Title="Сохраните под новым именем", Filter="Документ PDF|*.pdf",
-            AddExtension=true, DefaultExt=".pdf", OverwritePrompt=false, InitialDirectory=Path.GetDirectoryName(file),
-            FileName=Path.GetFileNameWithoutExtension(file)+"_обезличено.pdf"};
+        bool single=Picture && pages.Length==1;
+        message+=Picture?(single?"Проверьте изображение. Исходные метаданные не переносятся. ":"Все страницы TIFF будут сохранены в PDF. "):
+            "Проверены все страницы? Копия будет состоять из изображений без текстового слоя, комментариев и вложений. ";
+        if(!Confirm(message+"Удалить маски из готовой копии будет нельзя.\n\nСохранить копию?"))return;
+        var dialog=new SaveFileDialog { Title="Сохраните под новым именем",
+            Filter=(single?"PNG|*.png|JPEG|*.jpg;*.jpeg|WebP|*.webp|BMP|*.bmp|TIFF|*.tif;*.tiff|":"")+"Документ PDF|*.pdf",
+            AddExtension=true, OverwritePrompt=false, InitialDirectory=Path.GetDirectoryName(file),
+            FileName=Picture?"Обезличенная копия":Path.GetFileNameWithoutExtension(file)+"_обезличено"};
         if(dialog.ShowDialog(win)==true)await Save(dialog.FileName);
     }
     async Task Save(string path) {
         await Run("Готовлю отдельную копию…",async ()=>{
-            var result=await engine.Ask(new{op="save",path,pages=pages.Select(p=>new{p.angle,p.boxes}).ToArray(),cap=Tick("Cap")});
+            path=LocalPath(path);
+            var result=await engine.Ask(new{op="save",path,pages=pages.Select(p=>new{p.angle,p.boxes}).ToArray(),cap=!Picture && Tick("Cap")});
             dirty=false;
-            Status("Сохранено · "+ Size(result.size)+" · "+result.dpi+" dpi   "+path);
+            Status("Сохранено · "+ Size(result.size)+(result.dpi>0?" · "+result.dpi+" dpi":"")+"   "+path);
         },true);
     }
 
@@ -465,7 +486,7 @@ partial class Desktop {
             if(busy)return;
             var files=e.Data.GetData(DataFormats.FileDrop) as string[];
             if(files!=null && files.Length==1)await OpenInput(files[0]);
-            else Status("Перетащите один PDF, MP3 или WAV за раз.",true);
+            else Status("Перетащите один файл за раз.",true);
         };
         win.Closing+=(s,e)=>{
             if(busy){Status("Дождитесь завершения операции или нажмите «Остановить».");e.Cancel=true;}

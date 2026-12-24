@@ -33,6 +33,9 @@ if ($Test) {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'work\check_names_and_passport.py') -Destination $check
     & $py -I -B -X utf8 $check create
     if ($LASTEXITCODE -ne 0) { throw 'Ошибка подготовки тестового скана.' }
+    $formats = Join-Path $PSScriptRoot 'tests\format_checks.py'
+    & $py -I -B -X utf8 $formats create $out
+    if ($LASTEXITCODE -ne 0) { throw 'Ошибка подготовки изображения и текста.' }
 
     $net = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
     $runner = Join-Path $out 'CheckBuild.exe'
@@ -42,5 +45,7 @@ if ($Test) {
     if ($LASTEXITCODE -ne 0) { throw 'Ошибка проверки приложения.' }
     & $py -I -B -X utf8 $check check result.pdf
     if ($LASTEXITCODE -ne 0) { throw 'Ошибка проверки масок.' }
+    & $py -I -B -X utf8 $formats check $out
+    if ($LASTEXITCODE -ne 0) { throw 'Ошибка проверки изображений и текста.' }
     Write-Output "Проверка пройдена. Тестовые файлы — $out"
 }

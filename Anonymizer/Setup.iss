@@ -40,7 +40,7 @@ ShowLanguageDialog=no
 Name: "ru"; MessagesFile: "compiler:Languages\Russian.isl"
 
 [Messages]
-WelcomeLabel2=Программа обрабатывает PDF на этом компьютере. Модель RuBERT, Python и распознавание сканов входят в комплект.%n%nПеред обновлением закройте приложение. Версия 0.1 устанавливалась отдельно и останется на диске.%n%nЭто бета-версия. Проверяйте каждую страницу перед передачей копии.
+WelcomeLabel2=Программа обрабатывает PDF, изображения и текст на этом компьютере. Распознавание сканов и поиск персональных данных входят в комплект. Для расшифровки аудио установите речевые модели отдельно по инструкции.%n%nПеред обновлением закройте приложение.%n%nЭто бета-версия. Проверьте результат перед передачей копии.
 
 [Tasks]
 Name: "desktopicon"; Description: "Создать ярлык на рабочем столе"; Flags: unchecked
@@ -52,6 +52,7 @@ Source: "{#Payload}\runtime\*"; DestDir: "{app}\runtime"; Flags: ignoreversion r
 Source: "{#Payload}\COPYING.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Payload}\src\*"; DestDir: "{app}\src"; Flags: ignoreversion recursesubdirs
 Source: "{#Payload}\Инструкция.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#Payload}\AnonymizerPDF-Guide-RU.pdf"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Payload}\CHANGELOG.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]

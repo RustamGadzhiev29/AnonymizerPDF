@@ -1,4 +1,18 @@
 {
+  "speaker-segmentation": {
+    "repo": "csukuangfj/sherpa-onnx-pyannote-segmentation-3-0",
+    "revision": "9403a6902bb58e3d5ae8c7e77c3422de279db2e0",
+    "files": {
+      "model.onnx": "220ad67ca923bef2fa91f2390c786097bf305bceb5e261d4af67b38e938e1079"
+    }
+  },
+  "speaker-embedding": {
+    "repo": "csukuangfj/speaker-embedding-models",
+    "revision": "7829dca2f727a909e19d85983779c16db91a8f98",
+    "files": {
+      "wespeaker_en_voxceleb_resnet34.onnx": "6928c40c3b5c695352998c261cb6f2250c4e52a991e324c0f63c2e10fe7c31f8"
+    }
+  },
   "small": {
     "repo": "Systran/faster-whisper-small",
     "revision": "536b0662742c02347bc0e980a01041f333bce120",
@@ -28,6 +42,17 @@
       "preprocessor_config.json": "7ccc62c6f2765af1f3b46c00c9b5894426835a05021c8b9c01eecb6dfb542711",
       "tokenizer.json": "297b13372ac43916285644fb9687add3cc62ee2a1adb60da3dc25cc94c1871fd",
       "vocabulary.json": "c69260f2ab26d659b7c398f9a2b2b48ed0df16c3b47d7326782fd9cba71690c1"
+    }
+  },
+  "gigaam-v4": {
+    "repo": "istupakov/gigaam-v4-onnx",
+    "revision": "ca06ac6f19de8e321a12e6a7804fc0975a04d293",
+    "files": {
+      "config.json": "90a6eaf3b2c8de5b64cd42cebd7b7816a0cec6d75cc175b6647b84b1a0649b7d",
+      "v4_rnnt_encoder.int8.onnx": "b345ead5a2f072d9a1d7f0ced832048add976e6f7c135a27688d6db60221c0d8",
+      "v4_rnnt_e2e_decoder.int8.onnx": "1009d19ffe876f8fd1d9cf1b40cf6c0b722d717191a4fa7f034a45050698bba2",
+      "v4_rnnt_e2e_joint.int8.onnx": "b8a9206d22d64530a1ec8171f5a346da40da12f7af5d3a02d49c6fd0e4b19d03",
+      "v4_rnnt_e2e_vocab.txt": "4af4f59269ff664ea6a55838b12fa0cb5e07bd5e019202b4d38b3fbc9275e923"
     }
   }
 }

@@ -18,11 +18,18 @@ public class AudioAlert {
     public double start, end;
     public string label, suggestion;
 }
+public class CopyCandidate {
+    public int offset, length;
+    public string tag;
+}
 public class Result {
+    public string model;
+    public string speakerWarning;
     public string text;
     public int missed;
     public double duration;
     public AudioAlert[] alerts;
+    public CopyCandidate[] candidates;
     public string kind, message, image;
     public int count, done, total, dpi;
     public long size;
@@ -49,7 +56,7 @@ class LocalEngine : IDisposable {
         if(speech && !File.Exists(py)) throw new Exception("Аудиомодуль не установлен. Выполните Anonymizer\\audio\\Install.ps1 для этого пользователя.");
         if(!File.Exists(py)) throw new Exception("Не найден локальный Python. Повторите установку программы или проверьте среду разработки pii-local.");
         using (var code = new MemoryStream()) {
-            foreach(string name in speech ? new[]{"speech.py","desktop_speech.py"} : new[]{"core.py","worker.py"}) {
+            foreach(string name in speech ? new[]{"speech.py","speakers.py","desktop_speech.py"} : new[]{"core.py","redaction.py","worker.py"}) {
                 using(var stream=Resource(name)) stream.CopyTo(code);
                 code.WriteByte(10);
             }

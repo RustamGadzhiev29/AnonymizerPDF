@@ -10,7 +10,7 @@ foreach ($dll in 'PresentationFramework','PresentationCore','WindowsBase') {
 }
 Push-Location -LiteralPath "$root\Anonymizer"
 try {
-    & "$net\csc.exe" $flags "/out:$dir\AudioUi.exe" /resource:audio\speech.py,speech.py /resource:audio\desktop_speech.py,desktop_speech.py /resource:core.py,core.py /resource:worker.py,worker.py /resource:Main.xaml,Main.xaml Desktop.cs Audio.cs Review.cs LocalEngine.cs ..\tests\audio\AudioUi.cs
+    & "$net\csc.exe" $flags "/out:$dir\AudioUi.exe" /resource:audio\speech.py,speech.py /resource:audio\speakers.py,speakers.py /resource:audio\desktop_speech.py,desktop_speech.py /resource:core.py,core.py /resource:audio\redaction.py,redaction.py /resource:worker.py,worker.py /resource:Main.xaml,Main.xaml Desktop.cs Audio.cs TextFiles.cs Speakers.cs CopyReview.cs Review.cs LocalEngine.cs ..\tests\audio\AudioUi.cs
     if ($LASTEXITCODE) { throw 'Cannot compile test' }
     Set-Location -LiteralPath $dir
     Add-Type -AssemblyName System.Speech

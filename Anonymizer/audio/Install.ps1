@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([string]$Python = 'python.exe', [switch]$TurboOnly)
+param([string]$Python = 'python.exe', [Alias('TurboOnly')][switch]$AppOnly)
 $ErrorActionPreference = 'Stop'
 $base = Join-Path $env:LOCALAPPDATA 'AnonymizerPDF-Audio'
 $envDir = Join-Path $base '.venv'
@@ -15,6 +15,7 @@ if ($LASTEXITCODE) {throw 'Speech dependencies failed'}
 & $engine -I -m pip check
 if ($LASTEXITCODE) {throw 'Incompatible packages'}
 $modelArgs = @()
-if ($TurboOnly) { $modelArgs = @('--models','large-v3-turbo') }
+# Small and Medium are only used in benchmarks.
+if ($AppOnly) { $modelArgs = @('--models','gigaam-v4','large-v3-turbo','speaker-segmentation','speaker-embedding') }
 & $engine -I -B -X utf8 "$PSScriptRoot\install_models.py" @modelArgs
 if ($LASTEXITCODE) {throw 'Incomplete speech models'}

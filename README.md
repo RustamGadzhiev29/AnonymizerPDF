@@ -1,6 +1,10 @@
 # Анонимайзер PDF
 
-Локальное приложение для Windows x64. Интерфейс написан на C# и WPF для .NET Framework 4.8. Распознавание текста, поиск персональных данных и формирование обезличенной копии выполняет отдельный процесс Python на этом же компьютере.
+Локальное приложение для Windows x64. Поддерживает PDF, изображения, текстовые файлы, DOCX и расшифровки MP3 и WAV. [Как открыть файл, проверить маски и сохранить копию](Anonymizer/README.md).
+
+В [выпуске 0.3.0-beta](https://github.com/RustamGadzhiev29/AnonymizerPDF/releases/tag/v0.3.0-beta) скачайте **AnonymizerPDF-Setup-0.3.0-beta.exe**. Для обработки документов всё необходимое входит в комплект. Для MP3 и WAV дополнительно [установите аудиомодуль](Anonymizer/audio/README.md).
+
+Интерфейс написан на C# и WPF для .NET Framework 4.8. Распознавание текста, поиск персональных данных и формирование графических копий выполняет отдельный процесс Python на этом же компьютере.
 
 ## Отладка в Visual Studio
 
@@ -18,12 +22,17 @@
 |---|---|
 | Anonymizer/Main.xaml | Разметка окна и стили |
 | Anonymizer/Desktop.cs | Запуск, кнопки, просмотр и редактирование масок |
+| Anonymizer/TextFiles.cs | Загрузка TXT, MD, LOG и основного текста DOCX |
 | Anonymizer/LocalEngine.cs | Запуск Python и обмен JSON через стандартные потоки |
+| Anonymizer/Audio.cs, Anonymizer/audio/desktop_speech.py | Выбор модели, распознавание Whisper Large-v3 Turbo по умолчанию и быстрый режим GigaAM-v4 |
+| Anonymizer/Speakers.cs, Anonymizer/audio/speakers.py | Группировка реплик по голосам, прослушивание и назначение ролей |
 | Anonymizer/core.py | Координаты масок, поиск имён, ориентация скана |
-| Anonymizer/worker.py | Обработка команд, распознавание, запись PDF |
+| Anonymizer/audio/redaction.py | Даты рождения, составные адреса и повторные ФИО в расшифровках |
+| Anonymizer/CopyReview.cs | Подсказки spaCy в копии, переход к реплике и ручная проверка |
+| Anonymizer/worker.py | Обработка команд, распознавание, импорт изображений, запись PDF и графических копий |
 | Anonymizer/Setup.iss | Установщик для Windows и регистрация удаления |
 
-Main.xaml загружается через XamlReader. Разметка, core.py и worker.py встроены в EXE под исходными именами. После изменения любого из них пересоберите приложение. Обработчик в памяти объединяет оба файла Python в одну программу.
+Main.xaml загружается через XamlReader. Разметка и обработчики Python встроены в EXE. После их изменения пересоберите приложение. Для поиска данных LocalEngine объединяет core.py, audio/redaction.py и worker.py в памяти. Для аудио объединяются speech.py, speakers.py и desktop_speech.py из папки audio. Новые модели разделения голосов устанавливаются через [установщик аудиомодуля](Anonymizer/audio/README.md).
 
 ## Сборка без IDE
 
@@ -52,7 +61,13 @@ Debug и Release сохраняются раздельно в **Anonymizer\bin\x
 
 Компиляция C# не требует модели. Для поиска данных приложение использует runtime рядом с EXE или локальную среду %LOCALAPPDATA%\pii-local с .venv\Scripts\python.exe, models\rubert и tessdata с русским и английским языками. Модель и зависимости Python в Git не входят.
 
-Параметр **-Test** использует подготовленную среду pii-local, создаёт скан с вымышленными данными и загружает именно собранный EXE. Тест проверяет окно, поиск и сохранение, затем сверяет маски по пикселям и проверяет отсутствие извлекаемого текста. Каждый запуск пишет результаты в новую папку **work\desktop\test-…**. Файл names_passport_scan.pdf из неё подходит для проверки с F5.
+Для изображений в этой среде нужен Pillow с поддержкой JPEG, WebP и TIFF. Для подготовки окружения разработчика в PowerShell выполните
+
+~~~powershell
+& "$env:LOCALAPPDATA\pii-local\.venv\Scripts\python.exe" -I -m pip install --only-binary=:all: Pillow==13.0.0
+~~~
+
+Параметр **-Test** использует подготовленную среду pii-local и загружает собранный EXE. Тест создаёт PDF, JPG, TXT, MD, LOG и DOCX с вымышленными данными, проверяет окно, поиск и сохранение. Он сверяет маски по пикселям, отсутствие текстового слоя в PDF, состав нового DOCX и сохранность исходников. Каждый запуск пишет результаты в новую папку **work\desktop\test-…**. Файлы names_passport_scan.pdf, scan.jpg и input.docx из неё подходят для проверки с F5.
 
 ## Локальный Git
 

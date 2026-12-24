@@ -50,11 +50,20 @@
   <ItemGroup>
     <Compile Include="Desktop.cs" />
     <Compile Include="Audio.cs" />
+    <Compile Include="TextFiles.cs" />
+    <Compile Include="Speakers.cs" />
+    <Compile Include="CopyReview.cs" />
     <EmbeddedResource Include="audio\speech.py">
       <LogicalName>speech.py</LogicalName>
     </EmbeddedResource>
     <EmbeddedResource Include="audio\desktop_speech.py">
       <LogicalName>desktop_speech.py</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="audio\speakers.py">
+      <LogicalName>speakers.py</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="audio\redaction.py">
+      <LogicalName>redaction.py</LogicalName>
     </EmbeddedResource>
     <Compile Include="Review.cs" />
     <Compile Include="LocalEngine.cs" />

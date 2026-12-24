@@ -27,6 +27,9 @@ def copy(pair):
 
 if sys.version_info[:2] != (3,12) or not lib.parent.parent.samefile(base/'.venv'):
     raise RuntimeError('Build with Python 3.12 from pii-local')
+from PIL import Image, features
+if not hasattr(Image.Image, "has_transparency_data") or not all(features.check(name) for name in ("jpg", "webp", "libtiff")):
+    raise RuntimeError('Install Pillow with JPEG, WebP and TIFF support in pii-local')
 runtime.mkdir(parents=True, exist_ok=False)
 for name in ['python.exe','python312.dll','python3.dll','vcruntime140.dll','vcruntime140_1.dll','LICENSE.txt']:
     add(python/name, pydir/name)
